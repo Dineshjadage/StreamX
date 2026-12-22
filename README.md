@@ -39,4 +39,15 @@ StreamX is a planned video platform where creators upload videos, viewers watch 
 | 13 | Security, performance and bug fixes |
 | 14 | End-to-end testing and documentation |
 
-The first milestone is documentation only. Runtime setup instructions and executable checks begin with the backend milestone.
+## Run the API locally
+
+Use Node.js 22.12 or later and a running PostgreSQL database. From `apps/api`, copy `.env.example` to `.env` and set `DATABASE_URL` to your database connection string. The database user needs permission to create tables.
+
+```sh
+npm ci
+npm run db:deploy
+npm run build
+npm start
+```
+
+The server defaults to port 3000. `GET /health` checks that the process is responding. `GET /ready` runs a database query and returns HTTP 503 when PostgreSQL is unavailable. Run `npm test` from `apps/api` to compile the service and exercise both endpoints.
