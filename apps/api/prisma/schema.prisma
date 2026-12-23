@@ -14,6 +14,7 @@ model User {
   passwordHash String
   createdAt    DateTime @default(now())
   videos       Video[]
+  sessions     Session[]
 }
 
 model Video {
@@ -24,4 +25,14 @@ model Video {
   createdAt DateTime @default(now())
 
   @@index([creatorId])
+}
+
+model Session {
+  tokenHash String   @id @db.Char(64)
+  userId    String   @db.Uuid
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }

@@ -10,7 +10,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 const db = new PrismaClient();
 const app = createApp(async () => {
   await db.$queryRaw`SELECT 1`;
-});
+}, db);
 
 const server = app.listen(port, () => console.log(`StreamX API listening on port ${port}`));
 function shutdown() {

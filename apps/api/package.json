@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "build": "prisma generate && tsc",
     "start": "node --env-file-if-exists=.env dist/server.js",
@@ -11,8 +13,9 @@
     "db:deploy": "prisma migrate deploy"
   },
   "dependencies": {
+    "@prisma/client": "6.19.0",
     "express": "^5.1.0",
-    "@prisma/client": "6.19.0"
+    "express-rate-limit": "^8.7.6"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",

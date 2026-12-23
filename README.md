@@ -51,3 +51,18 @@ npm start
 ```
 
 The server defaults to port 3000. `GET /health` checks that the process is responding. `GET /ready` runs a database query and returns HTTP 503 when PostgreSQL is unavailable. Run `npm test` from `apps/api` to compile the service and exercise both endpoints.
+
+## Account API
+
+Send JSON for all POST requests. After registration, sign in and keep the session cookie for later requests.
+
+| Method | Path | Request | Success |
+| --- | --- | --- | --- |
+| POST | `/auth/register` | `email`, `displayName`, `password` (12–128 characters) | 201 with the user profile |
+| POST | `/auth/login` | `email`, `password` | 200 with the profile and an HTTP-only session cookie |
+| GET | `/auth/me` | Session cookie | 200 with the current user profile |
+| POST | `/auth/logout` | Session cookie and an empty JSON object | 204 after revoking the session |
+
+Sessions expire after seven days. Serve production traffic over HTTPS and set `NODE_ENV=production` for secure cookies. Registration and login share a limit of 30 attempts per IP per 15 minutes per API process.
+
+To run the authentication integration tests, migrate a dedicated PostgreSQL test database using `DATABASE_URL` and `npm run db:deploy`. Set `TEST_DATABASE_URL` to that database before running `npm test`.

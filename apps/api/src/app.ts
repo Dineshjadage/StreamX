@@ -1,6 +1,9 @@
 import express from "express";
 
-export function createApp(checkDatabase: () => Promise<void>) {
+import type { PrismaClient } from "@prisma/client";
+import { authRouter } from "./auth.js";
+
+export function createApp(checkDatabase: () => Promise<void>, db?: PrismaClient) {
   const app = express();
   app.disable("x-powered-by");
 
@@ -17,5 +20,6 @@ export function createApp(checkDatabase: () => Promise<void>) {
     }
   });
 
+  if (db) app.use("/auth", authRouter(db));
   return app;
 }
