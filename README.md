@@ -66,3 +66,15 @@ Send JSON for all POST requests. After registration, sign in and keep the sessio
 Sessions expire after seven days. Serve production traffic over HTTPS and set `NODE_ENV=production` for secure cookies. Registration and login share a limit of 30 attempts per IP per 15 minutes per API process.
 
 To run the authentication integration tests, migrate a dedicated PostgreSQL test database using `DATABASE_URL` and `npm run db:deploy`. Set `TEST_DATABASE_URL` to that database before running `npm test`.
+
+## Account roles
+
+New and existing accounts start as viewers. Registration ignores client-supplied roles. The API reads the current role from the database on each protected request.
+
+| Route | Allowed roles | Behavior |
+| --- | --- | --- |
+| `GET /auth/me` | All signed-in users | Returns the profile and current role |
+| `GET /auth/studio/videos` | UPLOADER, ADMIN | Lists the signed-in creator's own videos |
+| `POST /auth/admin/users/:id/role` | ADMIN | Send JSON with `role` set to `VIEWER` or `UPLOADER` to change a non-admin account |
+
+To bootstrap an administrator, register the intended account, verify its identity, then use a trusted database connection to set that specific user's role to `ADMIN` by UUID. Administrative grants are managed directly by the database operator.

@@ -7,7 +7,14 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum Role {
+  VIEWER
+  UPLOADER
+  ADMIN
+}
+
 model User {
+  role         Role      @default(VIEWER)
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique
   displayName  String

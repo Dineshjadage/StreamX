@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
-import { Prisma, type PrismaClient } from "@prisma/client";
+import { Prisma, type Role, type PrismaClient } from "@prisma/client";
 import express, { type Request } from "express";
 import { rateLimit } from "express-rate-limit";
 import { hashPassword, verifyPassword } from "./password.js";
 
-const publicUser = { id: true, displayName: true, email: true } as const;
+const publicUser = { id: true, displayName: true, email: true, role: true } as const;
 const sessionLifetime = 7 * 24 * 60 * 60 * 1000;
 
 function emailAddress(value: unknown) {
@@ -89,19 +89,54 @@ export function authRouter(db: PrismaClient) {
       db.session.create({ data: { tokenHash: tokenHash(token), userId: user.id, expiresAt } })
     ]);
     res.cookie(cookie, token, { ...options, maxAge: sessionLifetime });
-    res.json({ user: { id: user.id, email: user.email, displayName: user.displayName } });
+    res.json({ user: { id: user.id, email: user.email, displayName: user.displayName, role: user.role } });
   });
 
-  router.get("/me", async (req, res) => {
-    const hash = readToken(req);
-    const session = hash && await db.session.findFirst({
-      where: { tokenHash: hash, expiresAt: { gt: new Date() } }, select: { user: { select: publicUser } }
+  function requireRole(...roles: Role[]): express.RequestHandler {
+    return async (req, res, next) => {
+      const hash = readToken(req);
+      const session = hash && await db.session.findFirst({
+        where: { tokenHash: hash, expiresAt: { gt: new Date() } }, select: { user: { select: publicUser } }
+      });
+      if (!session) {
+        res.status(401).json({ error: "Sign in required." });
+        return;
+      }
+      if (!roles.includes(session.user.role)) {
+        res.status(403).json({ error: "Insufficient permissions." });
+        return;
+      }
+      res.locals.user = session.user;
+      next();
+    };
+  }
+
+  router.get("/me", requireRole("VIEWER", "UPLOADER", "ADMIN"), (_req, res) => {
+    res.json({ user: res.locals.user });
+  });
+
+  router.get("/studio/videos", requireRole("UPLOADER", "ADMIN"), async (_req, res) => {
+    const videos = await db.video.findMany({
+      where: { creatorId: res.locals.user.id }, orderBy: { createdAt: "desc" },
+      select: { id: true, title: true, createdAt: true }
     });
-    if (!session) {
-      res.status(401).json({ error: "Sign in required." });
+    res.json({ videos });
+  });
+
+  router.post("/admin/users/:id/role", requireRole("ADMIN"), async (req, res) => {
+    const role = req.body?.role;
+    const id = String(req.params.id);
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ||
+        (role !== "VIEWER" && role !== "UPLOADER")) {
+      res.status(400).json({ error: "Supply a user UUID and VIEWER or UPLOADER role." });
       return;
     }
-    res.json({ user: session.user });
+    const result = await db.user.updateMany({ where: { id, role: { not: "ADMIN" } }, data: { role } });
+    if (!result.count) {
+      res.status(404).json({ error: "No manageable user found." });
+      return;
+    }
+    res.sendStatus(204);
   });
 
   router.post("/logout", async (req, res) => {

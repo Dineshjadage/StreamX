@@ -28,10 +28,10 @@ test("authentication against PostgreSQL", { skip: !url && "Set TEST_DATABASE_URL
     assert.equal((await fetch(base + "/login", { method: "POST", body: new URLSearchParams(credentials) })).status, 415);
   });
   await t.test("registers a normalized address and rejects duplicates", async () => {
-    const result = await post("/register", { ...credentials, email: email.toUpperCase(), displayName: " Sam " });
+    const result = await post("/register", { ...credentials, email: email.toUpperCase(), displayName: " Sam ", role: "ADMIN" });
     assert.equal(result.status, 201);
     ({ user } = await result.json());
-    assert.deepEqual(user, { id: user.id, email, displayName: "Sam" });
+    assert.deepEqual(user, { id: user.id, email, displayName: "Sam", role: "VIEWER" });
     const row = await db.user.findUniqueOrThrow({ where: { email } });
     assert.match(row.passwordHash, /^scrypt-v1\$/);
     assert.equal((await post("/register", { ...credentials, displayName: "Sam" })).status, 409);
@@ -65,6 +65,31 @@ test("authentication against PostgreSQL", { skip: !url && "Set TEST_DATABASE_URL
     assert.deepEqual((await result.json()).user, user);
     const row = await db.session.findFirstOrThrow({ where: { userId: user.id } });
     assert.equal(row.tokenHash, createHash("sha256").update(cookie.split("=")[1]).digest("hex"));
+  });
+  await t.test("enforces roles, creator ownership and immediate demotion", async () => {
+    const studio = (session) => fetch(base + "/studio/videos", { headers: { Cookie: session } });
+    const target = await db.user.create({ data: { email: "other-" + email, displayName: "Other", passwordHash: "unused" } });
+    try {
+      await db.video.create({ data: { title: "Other upload", creatorId: target.id } });
+      await db.video.create({ data: { title: "My upload", creatorId: user.id } });
+      const change = role => post("/admin/users/" + target.id + "/role", { role }, cookie);
+      assert.equal((await studio("")).status, 401);
+      assert.equal((await studio(cookie)).status, 403);
+      assert.equal((await change("UPLOADER")).status, 403);
+      const setRole = role => db.user.update({ where: { id: user.id }, data: { role } });
+      await setRole("UPLOADER");
+      assert.deepEqual((await (await studio(cookie)).json()).videos.map(v => v.title), ["My upload"]);
+      assert.equal((await change("VIEWER")).status, 403);
+      await setRole("ADMIN");
+      assert.equal((await change("ADMIN")).status, 400);
+      assert.equal((await change("UPLOADER")).status, 204);
+      assert.equal((await db.user.findUniqueOrThrow({ where: { id: target.id } })).role, "UPLOADER");
+      await setRole("VIEWER");
+      assert.equal((await studio(cookie)).status, 403);
+    } finally {
+      await db.video.deleteMany({ where: { creatorId: { in: [target.id, user.id] } } });
+      await db.user.delete({ where: { id: target.id } });
+    }
   });
   await t.test("rejects expired sessions and revokes logged-out sessions", async () => {
     await db.session.updateMany({ where: { userId: user.id }, data: { expiresAt: new Date(0) } });
