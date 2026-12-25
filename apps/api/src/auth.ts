@@ -1,3 +1,4 @@
+import { uploadVideo } from "./upload.js";
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type Role, type PrismaClient } from "@prisma/client";
 import express, { type Request } from "express";
@@ -36,6 +37,11 @@ export function authRouter(db: PrismaClient) {
 
   router.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
+    next();
+  });
+  router.post("/studio/videos", requireRole("UPLOADER", "ADMIN"), uploadVideo(db));
+
+  router.use((req, res, next) => {
     if (req.method === "POST" && !req.is("application/json")) {
       res.status(415).json({ error: "Send an application/json body." });
       return;

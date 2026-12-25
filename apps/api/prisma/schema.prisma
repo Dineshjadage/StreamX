@@ -25,6 +25,7 @@ model User {
 }
 
 model Video {
+  source    VideoSource?
   id        String   @id @default(uuid()) @db.Uuid
   title     String
   creatorId String   @db.Uuid
@@ -42,4 +43,12 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+model VideoSource {
+  videoId   String @id @db.Uuid
+  video     Video  @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  key       String @unique @db.Uuid
+  mediaType String
+  byteSize  Int
 }

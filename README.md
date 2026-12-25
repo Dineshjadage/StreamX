@@ -54,7 +54,7 @@ The server defaults to port 3000. `GET /health` checks that the process is respo
 
 ## Account API
 
-Send JSON for all POST requests. After registration, sign in and keep the session cookie for later requests.
+Send JSON for account requests. After registration, sign in and keep the session cookie for later requests.
 
 | Method | Path | Request | Success |
 | --- | --- | --- | --- |
@@ -78,3 +78,15 @@ New and existing accounts start as viewers. Registration ignores client-supplied
 | `POST /auth/admin/users/:id/role` | ADMIN | Send JSON with `role` set to `VIEWER` or `UPLOADER` to change a non-admin account |
 
 To bootstrap an administrator, register the intended account, verify its identity, then use a trusted database connection to set that specific user's role to `ADMIN` by UUID. Administrative grants are managed directly by the database operator.
+
+## Private video uploads
+
+Signed-in uploaders and administrators can send an MP4 file to `POST /auth/studio/videos?title=...` as a raw binary body. Supply a URL-encoded title of up to 200 characters. For example, using a cookie jar previously populated by login:
+
+```sh
+curl -b cookies.txt -H "Content-Type: video/mp4" --data-binary @clip.mp4 "http://localhost:3000/auth/studio/videos?title=First%20clip"
+```
+
+A successful upload returns HTTP 201 with the video ID, title and creation time. The server checks the MP4 file-type header and streams at most `MAX_UPLOAD_BYTES` (default 100 MiB) to a generated storage key. The creator's studio list includes the new record. Playback and codec inspection belong to the processing milestone.
+
+Set `MEDIA_STORAGE_DIR` to a persistent, private directory writable by the API, outside any web server's document root. The default is `./private-media` relative to the API process. Back up this directory alongside PostgreSQL. After an abrupt process or machine failure, reconcile unreferenced files against `VideoSource.key` while uploads are stopped.
