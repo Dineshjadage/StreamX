@@ -87,6 +87,16 @@ Signed-in uploaders and administrators can send an MP4 file to `POST /auth/studi
 curl -b cookies.txt -H "Content-Type: video/mp4" --data-binary @clip.mp4 "http://localhost:3000/auth/studio/videos?title=First%20clip"
 ```
 
-A successful upload returns HTTP 201 with the video ID, title and creation time. The server checks the MP4 file-type header and streams at most `MAX_UPLOAD_BYTES` (default 100 MiB) to a generated storage key. The creator's studio list includes the new record. Playback and codec inspection belong to the processing milestone.
+A successful upload returns HTTP 201 with the video ID, title and creation time. The server checks the MP4 file-type header and streams at most `MAX_UPLOAD_BYTES` (default 100 MiB) to a generated storage key. The creator's studio list includes the new record.
 
 Set `MEDIA_STORAGE_DIR` to a persistent, private directory writable by the API, outside any web server's document root. The default is `./private-media` relative to the API process. Back up this directory alongside PostgreSQL. After an abrupt process or machine failure, reconcile unreferenced files against `VideoSource.key` while uploads are stopped.
+
+## Processing and private HLS previews
+
+Install FFmpeg with the libx264 and AAC encoders on the worker host. From `apps/api`, run `npm run db:deploy`, then `npm run build`. Start the API with `npm start` and the processing worker in a second terminal with `npm run worker`. Both processes need the same PostgreSQL database and private media directory. Run the worker under an unprivileged account with resource limits.
+
+Existing sources and new uploads enter the queue automatically. The worker creates one H.264 rendition up to 720p with optional AAC audio. It claims jobs in PostgreSQL, retries failed conversions up to three attempts, and can reclaim interrupted jobs after their lease expires. Renditions are stored under `MEDIA_STORAGE_DIR/hls/<attemptKey>`. During offline storage reconciliation, retain directories referenced by ready sources and active jobs.
+
+Read `source.state` from `GET /auth/studio/videos`. When it becomes `READY`, open `/auth/studio/videos/<video-id>/hls/index.m3u8` with a same-origin HLS-capable client and the creator's session cookie. Each playlist and segment request checks ownership. This milestone provides private previews. Public release and subscriber access follow their respective milestones.
+
+To include the end-to-end decoding test, set `TEST_MP4_FIXTURE` to a valid MP4 smaller than 4 KiB alongside `TEST_DATABASE_URL`, install FFmpeg on the test host, and run `npm test`.

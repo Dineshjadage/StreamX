@@ -1,3 +1,6 @@
+import { processNext } from "../dist/hls.js";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -61,5 +64,40 @@ test("private video ingestion", { skip: !process.env.TEST_DATABASE_URL }, async 
     assert.deepEqual(await readdir(directory), [row.source.key]);
     assert.deepEqual(await readFile(join(directory, row.source.key)), source);
     assert.equal((await fetch(origin + "/" + row.source.key)).status, 404);
+  });
+  await t.test("processes valid video and authorizes each HLS request", { skip: !process.env.TEST_MP4_FIXTURE }, async () => {
+    const { id } = await db.video.findFirstOrThrow({ where: { creatorId: user.id } });
+    const playlist = origin + "/auth/studio/videos/" + id + "/hls/index.m3u8";
+    const headers = { Cookie: cookie };
+    assert.equal((await fetch(playlist, { headers })).status, 404);
+    await Promise.all([processNext(db, id), processNext(db, id)]);
+    const item = await db.videoSource.findUniqueOrThrow({ where: { videoId: id } });
+    assert.equal(item.attempts, 1);
+    assert.equal(item.state, "READY");
+    const response = await fetch(playlist, { headers });
+    assert.equal(response.status, 200);
+    const manifest = await response.text();
+    assert.match(manifest, /#EXT-X-ENDLIST/);
+    const segment = new URL(manifest.split("\n").find(line => line.endsWith(".ts")), playlist);
+    assert.equal((await fetch(segment)).status, 401);
+    assert.equal((await fetch(segment, { headers })).status, 200);
+    await promisify(execFile)("ffmpeg", ["-v", "error", "-xerror", "-headers", "Cookie: " + cookie + "\r\n",
+      "-i", playlist, "-f", "null", "-"], { timeout: 30000 });
+    const other = await db.user.create({ data: { email: randomUUID() + "@example.test", displayName: "Other", passwordHash: "unused" } });
+    try {
+      await db.video.update({ where: { id }, data: { creatorId: other.id } });
+      assert.equal((await fetch(playlist, { headers })).status, 404);
+      assert.equal((await fetch(segment, { headers })).status, 404);
+    } finally {
+      await db.video.update({ where: { id }, data: { creatorId: user.id } });
+      await db.user.delete({ where: { id: other.id } });
+    }
+  });
+  await t.test("stops retrying unreadable media", async () => {
+    const response = await upload(Buffer.from("000000106674797069736f6d00000000", "hex"));
+    const { video } = await response.json();
+    for (let i = 0; i < 3; i++) assert.equal(await processNext(db, video.id), true);
+    assert.equal(await processNext(db, video.id), false);
+    assert.equal((await db.videoSource.findUniqueOrThrow({ where: { videoId: video.id } })).state, "FAILED");
   });
 });

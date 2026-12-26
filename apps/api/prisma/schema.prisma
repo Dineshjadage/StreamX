@@ -45,7 +45,19 @@ model Session {
   @@index([expiresAt])
 }
 
+enum ProcessingState {
+  QUEUED
+  PROCESSING
+  READY
+  FAILED
+}
+
 model VideoSource {
+  state       ProcessingState @default(QUEUED)
+  attemptKey  String?         @db.Uuid
+  leaseUntil  DateTime?
+  attempts    Int             @default(0)
+  @@index([state, leaseUntil])
   videoId   String @id @db.Uuid
   video     Video  @relation(fields: [videoId], references: [id], onDelete: Cascade)
   key       String @unique @db.Uuid

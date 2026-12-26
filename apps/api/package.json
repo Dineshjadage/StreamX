@@ -9,6 +9,7 @@
   "scripts": {
     "build": "prisma generate && tsc",
     "start": "node --env-file-if-exists=.env dist/server.js",
+    "worker": "node --env-file-if-exists=.env dist/worker.js",
     "test": "npm run build && node --test test/*.test.js",
     "db:deploy": "prisma migrate deploy"
   },
