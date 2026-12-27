@@ -100,3 +100,9 @@ Existing sources and new uploads enter the queue automatically. The worker creat
 Read `source.state` from `GET /auth/studio/videos`. When it becomes `READY`, open `/auth/studio/videos/<video-id>/hls/index.m3u8` with a same-origin HLS-capable client and the creator's session cookie. Each playlist and segment request checks ownership. This milestone provides private previews. Public release and subscriber access follow their respective milestones.
 
 To include the end-to-end decoding test, set `TEST_MP4_FIXTURE` to a valid MP4 smaller than 4 KiB alongside `TEST_DATABASE_URL`, install FFmpeg on the test host, and run `npm test`.
+
+## Viewer homepage
+
+From `apps/web`, run `npm ci` and `npm run dev`, then open the local URL printed by Vite. For a production build, run `npm run build` and `npm start`. Set the web server's `PORT` to a free port if the API is running on port 3000.
+
+The responsive Explore page uses an editorial preview collection with locally bundled artwork. Open a film to read its details or save it on the current browser. The homepage does not expose private uploaded videos.

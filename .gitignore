@@ -4,3 +4,6 @@ dist/
 .env.*
 !.env.example
 private-media/
+
+apps/web/.svelte-kit/
+apps/web/build/
