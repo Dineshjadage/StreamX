@@ -93,6 +93,25 @@ test("private video ingestion", { skip: !process.env.TEST_DATABASE_URL }, async 
       await db.user.delete({ where: { id: other.id } });
     }
   });
+  await t.test("an expired last attempt cannot publish after recovery", { skip: !process.env.TEST_MP4_FIXTURE }, async () => {
+    const { video } = await (await upload(source)).json();
+    const where = { videoId: video.id };
+    await db.videoSource.update({ where, data: { attempts: 2 } });
+    // Pause just before publication and let another worker recover the expired lease.
+    const delayedWorker = db.$extends({ query: { videoSource: {
+      async updateMany({ args, query }) {
+        if (args.data.state === "READY") {
+          await db.videoSource.update({ where, data: { leaseUntil: new Date(0) } });
+          assert.equal(await processNext(db, video.id), true);
+        }
+        return query(args);
+      }
+    } } });
+    await processNext(delayedWorker, video.id);
+    const item = await db.videoSource.findUniqueOrThrow({ where });
+    assert.equal(item.state, "FAILED");
+    assert.equal(item.attempts, 3);
+  });
   await t.test("stops retrying unreadable media", async () => {
     const response = await upload(Buffer.from("000000106674797069736f6d00000000", "hex"));
     const { video } = await response.json();

@@ -8,11 +8,11 @@ StreamX is a planned video platform where creators upload videos, viewers watch 
 | --- | --- |
 | `apps/web` | SvelteKit viewer pages, creator workspace and moderation screens |
 | `apps/api` | Express and TypeScript API for accounts, catalog, uploads and playback authorization |
-| `apps/worker` | FFmpeg processing of private source files into HLS playlists, segments and thumbnails |
+| `apps/api/src/worker.ts` | Separate FFmpeg worker for private HLS playlists and segments |
 | PostgreSQL | Prisma-managed accounts, video metadata, moderation decisions, jobs and subscription entitlements |
 | Private media storage | Original uploads and processed renditions, referenced by opaque storage keys |
 
-## Upload to playback
+## Planned upload-to-publication workflow
 
 1. The API authenticates the creator, checks upload limits and records the video and its private storage key.
 2. A worker takes a queued job, validates the media and generates renditions. It records processing failures so creators can see the outcome.

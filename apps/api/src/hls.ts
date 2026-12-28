@@ -30,7 +30,7 @@ export async function processNext(db: PrismaClient, videoId?: string) {
   if (!claimed.count) return true;
 
   const dir = join(mediaRoot(), "hls", attemptKey);
-  const owner = { videoId: job.videoId, attemptKey };
+  const owner = { videoId: job.videoId, attemptKey, state: "PROCESSING" as const };
   try {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await run("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file",
