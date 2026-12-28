@@ -106,3 +106,11 @@ To include the end-to-end decoding test, set `TEST_MP4_FIXTURE` to a valid MP4 s
 From `apps/web`, run `npm ci` and `npm run dev`, then open the local URL printed by Vite. For a production build, run `npm run build` and `npm start`. Set the web server's `PORT` to a free port if the API is running on port 3000.
 
 The responsive Explore page uses an editorial preview collection with locally bundled artwork. Open a film to read its details or save it on the current browser. The homepage does not expose private uploaded videos.
+
+## Search and playback
+
+On Explore, search the preview catalog by title, creator, or category. Combine the search with a category filter or clear both to return to the full collection. The featured collection includes a short, silent video preview.
+
+Use **My uploads** to sign in with an uploader or administrator account. Ready uploads open in a player with native controls. The player uses native HLS where available and loads hls.js on browsers with Media Source Extensions. The existing API checks the session and ownership on each media request.
+
+For local playback, start PostgreSQL, the API on port 3000, the worker, and the Vite dev server. Open the Vite URL. Its development proxy sends `/auth` requests to the API. For production, serve the web app and API under the same HTTPS origin, forwarding `/auth/*` (including playlists and segments) to the API and other paths to the web server. Preserve cookies and disable shared caching for private routes.

@@ -72,3 +72,13 @@ dialog img { display: block; width: 100%; aspect-ratio: 2.4; object-fit: cover; 
   .card img { aspect-ratio: 1.95; }
   .sessions .card:first-child img { aspect-ratio: 2.65; }
 }
+.filters { display:flex; gap:.65rem; max-width:1680px; margin:auto; padding:.8rem var(--gutter); }
+.filters input,.filters select { min-width:0; border-radius:.55rem; border:1px solid #485147; color:var(--paper); background:#1c231d; font:inherit; padding:.52rem .7rem; }
+.filters input { flex:1; }
+.saved .grid { margin-top:1rem; }
+@media(max-width:500px) {
+  .bar { height:auto; min-height:62px; flex-wrap:wrap; gap:.3rem 1rem; padding-block:.5rem; }
+  nav { gap:.85rem; }
+  .filters { flex-wrap:wrap; }
+  .filters input { flex:1 1 12rem; }
+}
