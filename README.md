@@ -114,3 +114,11 @@ On Explore, search the preview catalog by title, creator, or category. Combine t
 Use **My uploads** to sign in with an uploader or administrator account. Ready uploads open in a player with native controls. The player uses native HLS where available and loads hls.js on browsers with Media Source Extensions. The existing API checks the session and ownership on each media request.
 
 For local playback, start PostgreSQL, the API on port 3000, the worker, and the Vite dev server. Open the Vite URL. Its development proxy sends `/auth` requests to the API. For production, serve the web app and API under the same HTTPS origin, forwarding `/auth/*` (including playlists and segments) to the API and other paths to the web server. Preserve cookies and disable shared caching for private routes.
+
+## Creator dashboard
+
+Open **My uploads** and sign in as an uploader or administrator. Upload a titled MP4 and keep the worker running. The page refreshes pending items every five seconds. Open a ready video to preview it.
+
+The studio list includes lifetime private preview views and watch time for each video. A view starts with the first positive progress report from a player session. Pausing and resuming continues that view. A full replay or reopening the player starts a new one. The player reports cumulative active milliseconds every five seconds and on pause or exit. The API keeps the largest reported value for each play so delayed or duplicate reports cannot increase the total twice.
+
+These figures reflect creator previews and may undercount interrupted sessions. They are client-reported diagnostics and are excluded from subscriber revenue calculations. Earlier previews have no recorded history.

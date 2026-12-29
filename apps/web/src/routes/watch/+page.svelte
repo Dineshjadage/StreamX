@@ -17,7 +17,41 @@
       status = 'ready';
     } catch { status = 'error'; }
   }
-  onMount(() => { void load(); });
+  let title = $state('');
+  let files = $state();
+  let views = $derived(videos.reduce((sum, video) => sum + video.views, 0));
+  let time = $derived(videos.reduce((sum, video) => sum + video.watchedMs, 0));
+  function duration(ms) {
+    const seconds = Math.floor(ms / 1000);
+    return Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's';
+  }
+  onMount(() => {
+    void load();
+    const timer = setInterval(() => {
+      if (status === 'ready' && !busy && videos.some(v => ['QUEUED','PROCESSING'].includes(v.source?.state))) void load();
+    }, 5000);
+    return () => clearInterval(timer);
+  });
+  async function upload(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!files?.length || !title.trim() || busy) return;
+    busy = true;
+    message = '';
+    try {
+      const response = await fetch('/auth/studio/videos?title=' + encodeURIComponent(title.trim()), {
+        method: 'POST', headers: { 'Content-Type': 'video/mp4' }, body: files[0]
+      });
+      if (!response.ok) {
+        message = (await response.json()).error || 'Upload failed.';
+        return;
+      }
+      form.reset();
+      title = '';
+      await load();
+    } catch { message = 'Upload failed. Check your connection.'; }
+    finally { busy = false; }
+  }
   async function signOut() {
     try {
       const response = await fetch('/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
@@ -41,7 +75,7 @@
   }
 </script>
 <svelte:head><title>My uploads | StreamX</title></svelte:head>
-<main class="shelves saved"><a href="/">← Explore</a><h1>My uploads</h1>
+<main class="shelves saved"><a href="/">← Explore</a><h1>{status === 'ready' ? 'Creator dashboard' : 'My uploads'}</h1>
   {#if status === 'loading'}<p>Loading uploads…</p>
   {:else if status === 'login'}<form onsubmit={login}>
     <label>Email <input type="email" autocomplete="username" bind:value={email} required /></label>
@@ -51,8 +85,23 @@
   {:else if status === 'denied'}<p>Your account needs uploader access to use private previews.</p>
   {:else if status === 'error'}<p>Could not load uploads.</p><button class="primary" onclick={load}>Retry</button>
   {:else}
+    <section aria-label="Private preview totals">
+      <div>Uploads<strong>{videos.length}</strong></div>
+      <div>Preview views<strong>{views}</strong></div>
+      <div>Watch time<strong>{duration(time)}</strong></div>
+    </section>
+    <p>Private previews only. These plays are excluded from subscriber earnings.</p>
+    <details><summary>Upload video</summary>
+      <form onsubmit={upload}>
+        <label>Video title<input required maxlength="200" bind:value={title} /></label>
+        <label>MP4 file<input type="file" accept="video/mp4,.mp4" required bind:files={files} /></label>
+        <button class="primary" disabled={busy || !title.trim()}>{busy ? 'Uploading…' : 'Upload MP4'}</button>
+      </form>
+    </details>
+    <h2>My uploads</h2>
     {#each videos as video}
-      <article><strong>{video.title}</strong>
+      <article><div><strong>{video.title}</strong>
+        <p>{video.views} {video.views === 1 ? 'view' : 'views'} · {duration(video.watchedMs)} watched</p></div>
         {#if video.source?.state === 'READY'}<a href={'/watch/' + video.id}>Play video →</a>
         {:else}<span>{video.source?.state?.toLowerCase() ?? 'Source unavailable'}</span>{/if}
       </article>
@@ -65,5 +114,11 @@
   form { max-width: 22rem; } label { display: grid; margin: .8rem 0; gap: .3rem; }
   input { font: inherit; padding: .6rem; }
   article { padding: .8rem 0; border-bottom: 1px solid #394139; display:flex; justify-content:space-between; gap:.8rem; }
-  article a { color: var(--mint); }
+  section { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:12px; margin-bottom:1rem; }
+  section div { background:#1d2921; padding:1rem; border-radius:10px; }
+  section strong { display:block; font:2rem Georgia,serif; color:var(--mint); }
+  details { margin:1.5rem 0; }
+  summary { cursor:pointer; color:var(--mint); }
+  input, article div { min-width:0; overflow-wrap:anywhere; }
+  article a { flex-shrink:0; color: var(--mint); }
 </style>

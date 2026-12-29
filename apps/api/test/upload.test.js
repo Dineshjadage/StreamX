@@ -83,11 +83,23 @@ test("private video ingestion", { skip: !process.env.TEST_DATABASE_URL }, async 
     assert.equal((await fetch(segment, { headers })).status, 200);
     await promisify(execFile)("ffmpeg", ["-v", "error", "-xerror", "-headers", "Cookie: " + cookie + "\r\n",
       "-i", playlist, "-f", "null", "-"], { timeout: 30000 });
+    const playId = randomUUID();
+    const report = watchedMs => fetch(origin + "/auth/studio/videos/" + id + "/preview", {
+      method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ playId, watchedMs })
+    });
+    assert.equal((await report(-5)).status, 400);
+    for (const ms of [1000, 5000, 5000, 2000]) assert.equal((await report(ms)).status, 204);
+    const list = await fetch(origin + "/auth/studio/videos", { headers });
+    const [video] = (await list.json()).videos;
+    assert.equal(video.views, 1);
+    assert.equal(video.watchedMs, 5000);
     const other = await db.user.create({ data: { email: randomUUID() + "@example.test", displayName: "Other", passwordHash: "unused" } });
     try {
       await db.video.update({ where: { id }, data: { creatorId: other.id } });
       assert.equal((await fetch(playlist, { headers })).status, 404);
       assert.equal((await fetch(segment, { headers })).status, 404);
+      assert.equal((await report(6000)).status, 404);
     } finally {
       await db.video.update({ where: { id }, data: { creatorId: user.id } });
       await db.user.delete({ where: { id: other.id } });
