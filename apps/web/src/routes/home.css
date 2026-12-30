@@ -82,3 +82,8 @@ dialog img { display: block; width: 100%; aspect-ratio: 2.4; object-fit: cover; 
   .filters { flex-wrap:wrap; }
   .filters input { flex:1 1 12rem; }
 }
+.hero a.primary { display:inline-block; }
+.hero h1, .card, .detail { overflow-wrap:anywhere; }
+.hero h1 { max-width:22ch; font-size:clamp(2.4rem,5vw,5rem); }
+nav { flex-wrap:wrap; }
+dialog { width:min(92vw,860px); }

@@ -79,4 +79,37 @@ test("premium access lifecycle", { skip: !process.env.TEST_DATABASE_URL }, async
   await verify(200);
   await db.subscription.update({ where, data: { expiresAt: new Date(0) } });
   await verify(403);
+
+  await t.test("test checkout cannot replace or cancel a real grant", async () => {
+    await db.subscription.update({ where, data: { sandbox: false } });
+    assert.equal((await subscribe()).status, 409);
+    assert.equal((await post(base + "/premium/cancel", cookie)).status, 409);
+    const response = await fetch(base + "/premium", { headers: { Cookie: cookie } });
+    const plan = await response.json();
+    assert.equal(plan.active, false);
+    assert.equal(plan.sandbox, false);
+  });
+
+  await t.test("only approved public media is browsable and playable", async () => {
+    const approval = approved => post(base + "/admin/videos/" + video.id + "/approval", cookie, { approved });
+    const checkPublic = async visible => {
+      const list = await (await fetch(base + "/catalog")).json();
+      assert.equal(list.videos.some(row => row.id === video.id), visible);
+      for (const asset of ["index.m3u8", "segment-000000.ts", "poster.jpg"]) {
+        const result = await fetch(base + "/catalog/" + video.id + "/hls/" + asset);
+        assert.equal(result.status, visible ? 200 : 404);
+        await result.arrayBuffer();
+      }
+    };
+    await writeFile(join(root, "hls", attemptKey, "poster.jpg"), "thumbnail");
+    await checkPublic(false);
+    await db.video.update({ where: { id: video.id }, data: { premium: false, approved: false } });
+    assert.equal((await approval(true)).status, 403);
+    await checkPublic(false);
+    await db.user.update({ where: { id: user.id }, data: { role: "ADMIN" } });
+    assert.equal((await approval(true)).status, 204);
+    await checkPublic(true);
+    assert.equal((await approval(false)).status, 204);
+    await checkPublic(false);
+  });
 });

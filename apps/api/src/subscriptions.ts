@@ -15,28 +15,39 @@ export function subscriptions(db: PrismaClient) {
       select: { id: true, title: true, creator: { select: { displayName: true } } },
       orderBy: { createdAt: "desc" }
     });
-    res.json({ active: Boolean(active), expiresAt: active ? subscription.expiresAt : null, sandbox, videos });
+    res.json({ active: Boolean(active), expiresAt: active ? subscription.expiresAt : null, sandbox: sandbox && (subscription?.sandbox ?? true), videos });
   });
 
   router.post("/subscribe", async (_req, res) => {
     if (!sandbox) return void res.sendStatus(404);
     const expiresAt = new Date(Date.now() + 30 * 86400000);
     // Repeated checkout requests cannot extend an active term or replace a paid grant.
-    await db.$executeRaw`
+    const changed = await db.$executeRaw`
       INSERT INTO "Subscription" ("userId", "expiresAt", "sandbox")
       VALUES (${res.locals.user.id}::uuid, ${expiresAt}, true)
       ON CONFLICT ("userId") DO UPDATE SET "expiresAt" = EXCLUDED."expiresAt", "cancelledAt" = NULL
       WHERE "Subscription"."sandbox" AND
         ("Subscription"."expiresAt" <= NOW() OR "Subscription"."cancelledAt" IS NOT NULL)`;
+    if (!changed) {
+      const existing = await db.subscription.findUnique({ where: { userId: res.locals.user.id } });
+      if (!existing?.sandbox || existing.cancelledAt || existing.expiresAt <= new Date()) {
+        res.status(409).json({ error: "This account cannot start a test membership." });
+        return;
+      }
+    }
     res.sendStatus(204);
   });
 
   router.post("/cancel", async (_req, res) => {
     if (!sandbox) return void res.sendStatus(404);
-    await db.subscription.updateMany({
+    const result = await db.subscription.updateMany({
       where: { userId: res.locals.user.id, sandbox: true, cancelledAt: null },
       data: { cancelledAt: new Date() }
     });
+    if (!result.count && await db.subscription.findFirst({ where: { userId: res.locals.user.id, sandbox: false } })) {
+      res.status(409).json({ error: "Test checkout cannot cancel this membership." });
+      return;
+    }
     res.sendStatus(204);
   });
 

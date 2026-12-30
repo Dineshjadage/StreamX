@@ -1,0 +1,50 @@
+name: StreamX checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: streamx_test
+          POSTGRES_PASSWORD: local_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:local_ci@localhost:5432/streamx_test
+      TEST_DATABASE_URL: postgresql://postgres:local_ci@localhost:5432/streamx_test
+      TEST_MP4_FIXTURE: /tmp/streamx.mp4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/*/package-lock.json
+      - name: Prepare media fixture
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -v error -f lavfi -i color=s=64x64:r=4 -t 6 -c:v mpeg4 "$TEST_MP4_FIXTURE"
+      - name: Migrate PostgreSQL and test the API and worker
+        working-directory: apps/api
+        run: |
+          npm ci
+          npm run db:deploy
+          npm test
+          npm audit --audit-level=high
+      - name: Test and build the web app
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm test
+          npm run build
+          npm audit --audit-level=high

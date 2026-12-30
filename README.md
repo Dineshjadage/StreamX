@@ -41,7 +41,7 @@ StreamX is a planned video platform where creators upload videos, viewers watch 
 
 ## Run the API locally
 
-Use Node.js 22.12 or later and a running PostgreSQL database. From `apps/api`, copy `.env.example` to `.env` and set `DATABASE_URL` to your database connection string. The database user needs permission to create tables.
+Use Node.js 24 and a running PostgreSQL database. From `apps/api`, copy `.env.example` to `.env` and set `DATABASE_URL` to your database connection string. The database user needs permission to create tables.
 
 ```sh
 npm ci
@@ -97,7 +97,7 @@ Install FFmpeg with the libx264 and AAC encoders on the worker host. From `apps/
 
 Existing sources and new uploads enter the queue automatically. The worker creates one H.264 rendition up to 720p with optional AAC audio. It claims jobs in PostgreSQL, retries failed conversions up to three attempts, and can reclaim interrupted jobs after their lease expires. Renditions are stored under `MEDIA_STORAGE_DIR/hls/<attemptKey>`. During offline storage reconciliation, retain directories referenced by ready sources and active jobs.
 
-Read `source.state` from `GET /auth/studio/videos`. When it becomes `READY`, open `/auth/studio/videos/<video-id>/hls/index.m3u8` with a same-origin HLS-capable client and the creator's session cookie. Each playlist and segment request checks ownership. This milestone provides private previews. Public release and subscriber access follow their respective milestones.
+Read `source.state` from `GET /auth/studio/videos`. When it becomes `READY`, open `/auth/studio/videos/<video-id>/hls/index.m3u8` with a same-origin HLS-capable client and the creator's session cookie. Each playlist and segment request checks ownership. Private previews stay available to their creator after publication.
 
 To include the end-to-end decoding test, set `TEST_MP4_FIXTURE` to a valid MP4 smaller than 4 KiB alongside `TEST_DATABASE_URL`, install FFmpeg on the test host, and run `npm test`.
 
@@ -105,11 +105,13 @@ To include the end-to-end decoding test, set `TEST_MP4_FIXTURE` to a valid MP4 s
 
 From `apps/web`, run `npm ci` and `npm run dev`, then open the local URL printed by Vite. For a production build, run `npm run build` and `npm start`. Set the web server's `PORT` to a free port if the API is running on port 3000.
 
-The responsive Explore page uses an editorial preview collection with locally bundled artwork. Open a film to read its details or save it on the current browser. The homepage does not expose private uploaded videos.
+Explore fetches approved, ready, free uploads from `GET /auth/catalog`. New uploads accept an optional `category` query parameter (40 characters maximum). Existing uploads default to General. The worker generates thumbnails for new renditions. Older videos use the bundled fallback image.
+
+An administrator can approve or withdraw a video by sending `POST /auth/admin/videos/<video-id>/approval` with a JSON body such as `{"approved":true}` or `{"approved":false}`. Approval requires a ready source. The API verifies publication status for every public playlist, segment and poster request. Premium videos stay in the subscriber catalog. Saved titles are local to the browser.
 
 ## Search and playback
 
-On Explore, search the preview catalog by title, creator, or category. Combine the search with a category filter or clear both to return to the full collection. The featured collection includes a short, silent video preview.
+On Explore, search the public catalog by title, creator, or category. Combine the search with a category filter or clear both to return to the full collection.
 
 Use **My uploads** to sign in with an uploader or administrator account. Ready uploads open in a player with native controls. The player uses native HLS where available and loads hls.js on browsers with Media Source Extensions. The existing API checks the session and ownership on each media request.
 
@@ -119,7 +121,7 @@ For local playback, start PostgreSQL, the API on port 3000, the worker, and the 
 
 Open **My uploads** and sign in as an uploader or administrator. Upload a titled MP4 and keep the worker running. The page refreshes pending items every five seconds. Open a ready video to preview it.
 
-The studio list includes lifetime private preview views and watch time for each video. A view starts with the first positive progress report from a player session. Pausing and resuming continues that view. A full replay or reopening the player starts a new one. The player reports cumulative active milliseconds every five seconds and on pause or exit. The API keeps the largest reported value for each play so delayed or duplicate reports cannot increase the total twice.
+The studio list includes lifetime private preview views and watch time for each video. A view starts with the first positive progress report from a player session. Pausing and resuming continues that view. A full replay or reopening the player starts a new one. The player reports cumulative active milliseconds every five seconds and on pause or exit. It retries temporary failures twice with the same play ID and shows a warning if delivery fails while the player is open. The API keeps the largest reported value for each play so delayed or duplicate reports cannot increase the total twice.
 
 These figures reflect creator previews and may undercount interrupted sessions. They are client-reported diagnostics and are excluded from subscriber revenue calculations. Earlier previews have no recorded history.
 
@@ -129,4 +131,4 @@ Creators can mark new uploads as premium. New and existing videos start unapprov
 
 For a local simulation set `STREAMX_TEST_CHECKOUT=true` in `apps/api/.env`, restart the API in development mode, and open **Premium**. Register or sign in, then start a 30-day test membership. Repeated activation preserves the current expiry. Test cancellation ends access immediately. There are no charges or automatic renewals.
 
-Production rejects test subscriptions and disables test checkout. Live billing and verified payment events require a payment provider. The API reserves non-sandbox grants for trusted server-side provisioning. The approval workflow belongs to the administration milestone.
+Production rejects test subscriptions and disables test checkout. Live billing and verified payment events require a payment provider. The API reserves non-sandbox grants for trusted server-side provisioning.

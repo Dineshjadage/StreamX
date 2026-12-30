@@ -1,6 +1,7 @@
+import { mountAnalytics } from "./analytics.js";
 import { subscriptions } from "./subscriptions.js";
-import { playback } from "./hls.js";
-import { uploadVideo } from "./upload.js";
+import { mountVideoRoutes } from "./videos.js";
+import { adminRouter } from "./admin.js";
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type Role, type PrismaClient } from "@prisma/client";
 import express, { type Request } from "express";
@@ -41,7 +42,7 @@ export function authRouter(db: PrismaClient) {
     res.set("Cache-Control", "no-store");
     next();
   });
-  router.post("/studio/videos", requireRole("UPLOADER", "ADMIN"), uploadVideo(db));
+  mountVideoRoutes(router, db, requireRole("UPLOADER", "ADMIN"));
 
   router.use((req, res, next) => {
     if (req.method === "POST" && !req.is("application/json")) {
@@ -119,68 +120,14 @@ export function authRouter(db: PrismaClient) {
     };
   }
 
+  mountAnalytics(router, db, requireRole("UPLOADER", "ADMIN"));
   router.get("/me", requireRole("VIEWER", "UPLOADER", "ADMIN"), (_req, res) => {
     res.json({ user: res.locals.user });
   });
 
+  router.use("/admin", requireRole("ADMIN"), adminRouter(db));
   const premium = subscriptions(db);
   router.use("/premium", requireRole("VIEWER", "UPLOADER", "ADMIN"), premium);
-
-  router.get("/studio/videos/:id/hls/:asset", requireRole("UPLOADER", "ADMIN"), playback(db));
-
-  router.get("/studio/videos", requireRole("UPLOADER", "ADMIN"), async (_req, res) => {
-    const videos = await db.video.findMany({
-      where: { creatorId: res.locals.user.id }, orderBy: { createdAt: "desc" },
-      select: { id: true, title: true, premium: true, createdAt: true, source: { select: { state: true } } }
-    });
-    const stats = await db.previewPlay.groupBy({
-      by: ["videoId"],
-      where: { video: { creatorId: res.locals.user.id } },
-      _sum: { watchedMs: true },
-      _count: true
-    });
-    const totals = new Map(stats.map(row => [row.videoId, row]));
-    res.json({ videos: videos.map(video => {
-      const stat = totals.get(video.id);
-      return { ...video, views: stat?._count ?? 0, watchedMs: stat?._sum.watchedMs ?? 0 };
-    }) });
-  });
-
-  router.post("/studio/videos/:id/preview", requireRole("UPLOADER", "ADMIN"), async (req, res) => {
-    const id = String(req.params.id);
-    const { playId, watchedMs } = req.body ?? {};
-    const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-    if (!uuid.test(id) || typeof playId !== "string" || !uuid.test(playId) ||
-        !Number.isInteger(watchedMs) || watchedMs < 1 || watchedMs > 86400000) {
-      res.sendStatus(400);
-      return;
-    }
-    // Keep cumulative progress monotonic across duplicate or reordered reports.
-    const count = await db.$executeRaw`
-      INSERT INTO "PreviewPlay" ("videoId", "playId", "watchedMs")
-      SELECT v.id, ${playId}::uuid, ${watchedMs}::integer
-      FROM "Video" v JOIN "VideoSource" s ON s."videoId" = v.id
-      WHERE v.id = ${id}::uuid AND v."creatorId" = ${res.locals.user.id}::uuid AND s.state = 'READY'
-      ON CONFLICT ("videoId", "playId") DO UPDATE
-      SET "watchedMs" = GREATEST("PreviewPlay"."watchedMs", EXCLUDED."watchedMs")`;
-    res.sendStatus(count ? 204 : 404);
-  });
-
-  router.post("/admin/users/:id/role", requireRole("ADMIN"), async (req, res) => {
-    const role = req.body?.role;
-    const id = String(req.params.id);
-    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ||
-        (role !== "VIEWER" && role !== "UPLOADER")) {
-      res.status(400).json({ error: "Supply a user UUID and VIEWER or UPLOADER role." });
-      return;
-    }
-    const result = await db.user.updateMany({ where: { id, role: { not: "ADMIN" } }, data: { role } });
-    if (!result.count) {
-      res.status(404).json({ error: "No manageable user found." });
-      return;
-    }
-    res.sendStatus(204);
-  });
 
   router.post("/logout", async (req, res) => {
     const hash = readToken(req);
@@ -189,8 +136,9 @@ export function authRouter(db: PrismaClient) {
   });
 
   router.use((error: Error & { status?: number }, _req: Request, res: express.Response, _next: express.NextFunction) => {
-    const status = error.status === 413 || error.status === 400 ? error.status : 500;
-    res.status(status).json({ error: status === 500 ? "Authentication service unavailable." : "Invalid request body." });
+    if (res.headersSent) return _next(error);
+    const status = error.status && [400, 413, 415].includes(error.status) ? error.status : 500;
+    res.status(status).json({ error: status === 500 ? "Service unavailable." : "Invalid request body." });
   });
   return router;
 }

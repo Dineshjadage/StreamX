@@ -47,29 +47,38 @@ export async function processNext(db: PrismaClient, videoId?: string) {
     } });
     return true;
   }
+  // A missing thumbnail must not discard a playable stream.
+  try {
+    await run("ffmpeg", ["-nostdin", "-loglevel", "error", "-i", "segment-000000.ts",
+      "-frames:v", "1", "-vf", "scale=960:-2", "-threads", "1", "poster.jpg"],
+      { cwd: dir, timeout: 15000, killSignal: "SIGKILL" });
+  } catch {
+    console.warn("Thumbnail unavailable for video", job.videoId);
+  }
   const published = await db.videoSource.updateMany({ where: owner, data: { state: "READY", leaseUntil: null } });
   if (!published.count) await rm(dir, { recursive: true, force: true });
   return true;
 }
 
-export function playback(db: PrismaClient, audience: "owner" | "premium" = "owner"): RequestHandler {
+export function playback(db: PrismaClient, audience: "owner" | "premium" | "public" = "owner"): RequestHandler {
   return async (req, res) => {
     const id = String(req.params.id);
     const asset = String(req.params.asset);
     if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ||
-        !/^(?:index\.m3u8|segment-\d{6,}\.ts)$/.test(asset)) {
+        !(audience === "public" && asset === "poster.jpg") && !/^(?:index\.m3u8|segment-\d{6,}\.ts)$/.test(asset)) {
       res.sendStatus(404);
       return;
     }
     const source = await db.videoSource.findFirst({
-      where: { videoId: id, state: "READY", video: audience === "premium" ? { premium: true, approved: true } : { creatorId: res.locals.user.id } },
+      where: { videoId: id, state: "READY", video: audience === "owner" ? { creatorId: res.locals.user.id } : { premium: audience === "premium", approved: true } },
       select: { attemptKey: true }
     });
     if (!source?.attemptKey) {
       res.sendStatus(404);
       return;
     }
-    res.type(asset.endsWith(".ts") ? "video/mp2t" : "application/vnd.apple.mpegurl");
+    if (asset === "poster.jpg") res.type("image/jpeg");
+    else res.type(asset.endsWith(".ts") ? "video/mp2t" : "application/vnd.apple.mpegurl");
     res.sendFile(asset, { root: join(mediaRoot(), "hls", source.attemptKey), cacheControl: false }, error => {
       if (error) {
         if (res.headersSent) res.destroy();

@@ -26,6 +26,7 @@ model User {
 }
 
 model Video {
+  category String @default("General")
   premium Boolean @default(false)
   approved Boolean @default(false)
   previews  PreviewPlay[]

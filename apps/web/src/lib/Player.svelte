@@ -1,7 +1,9 @@
 <script>
+  import { sendProgress } from './progress.js';
   import { onMount } from 'svelte';
   let { src, title, poster, hls = false, videoId } = $props();
   let video;
+  let syncFailed = $state(false);
   let message = $state('');
   onMount(() => {
     const player = video;
@@ -23,10 +25,12 @@
       const watchedMs = Math.min(86400000, Math.floor(total));
       if (watchedMs <= reported) return;
       reported = watchedMs;
-      fetch('/auth/studio/videos/' + videoId + '/preview', {
-        method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playId, watchedMs })
-      }).catch(() => { reported = 0; });
+      const session = playId;
+      sendProgress(videoId, session, watchedMs).then(ok => {
+        if (stopped || (playId && session !== playId) || reported > watchedMs) return;
+        syncFailed = !ok;
+        if (!ok && playId === session) reported = 0;
+      });
     }
     function pause() { flush(); since = undefined; }
     function end() {
@@ -45,7 +49,7 @@
         video.src = src;
         return;
       }
-      const { default: Hls } = await import('hls.js');
+      const { default: Hls } = await import('hls.js/light');
       if (stopped) return;
       if (!Hls.isSupported()) {
         message = 'This browser cannot play HLS video.';
@@ -77,6 +81,7 @@
 <video bind:this={video} controls playsinline preload="metadata" {poster} aria-label={title}
   onerror={() => message = 'Video unavailable. Check your connection or sign in again.'}></video>
 {#if message}<p role="alert">{message}</p>{/if}
+{#if syncFailed}<p role="status">Watch time could not be saved. Check your connection.</p>{/if}
 <style>
   video { width: 100%; max-height: 70vh; display: block; background: black; }
   p { padding: .8rem; }

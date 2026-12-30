@@ -26,6 +26,11 @@ export function uploadVideo(db: PrismaClient): RequestHandler {
       return;
     }
 
+    const category = typeof req.query.category === "string" ? req.query.category.trim() : "";
+    if (category.length > 40 || category.includes("\0") || title.includes("\0")) {
+      res.status(400).json({ error: "Check the video title and category (up to 40 characters)." });
+      return;
+    }
     const key = randomUUID();
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const path = join(directory, key);
@@ -56,7 +61,7 @@ export function uploadVideo(db: PrismaClient): RequestHandler {
       }
 
       const video = await db.video.create({
-        data: { title, premium: req.query.premium === "true", creatorId: res.locals.user.id, source: { create: { key, byteSize: bytes, mediaType: "video/mp4" } } },
+        data: { title, category: category || "General", premium: req.query.premium === "true", creatorId: res.locals.user.id, source: { create: { key, byteSize: bytes, mediaType: "video/mp4" } } },
         select: { id: true, title: true, createdAt: true }
       });
       saved = true;

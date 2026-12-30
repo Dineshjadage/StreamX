@@ -18,6 +18,7 @@
     } catch { status = 'error'; }
   }
   let title = $state('');
+  let category = $state('');
   let premium = $state(false);
   let files = $state();
   let views = $derived(videos.reduce((sum, video) => sum + video.views, 0));
@@ -40,7 +41,7 @@
     busy = true;
     message = '';
     try {
-      const response = await fetch('/auth/studio/videos?title=' + encodeURIComponent(title.trim()) + '&premium=' + premium, {
+      const response = await fetch('/auth/studio/videos?title=' + encodeURIComponent(title.trim()) + '&category=' + encodeURIComponent(category.trim()) + '&premium=' + premium, {
         method: 'POST', headers: { 'Content-Type': 'video/mp4' }, body: files[0]
       });
       if (!response.ok) {
@@ -48,6 +49,8 @@
         return;
       }
       form.reset();
+      premium = false;
+      category = '';
       title = '';
       await load();
     } catch { message = 'Upload failed. Check your connection.'; }
@@ -95,6 +98,7 @@
     <details><summary>Upload video</summary>
       <form onsubmit={upload}>
         <label>Video title<input required maxlength="200" bind:value={title} /></label>
+        <label>Category<input maxlength="40" placeholder="General" bind:value={category} /></label>
         <label>MP4 file<input type="file" accept="video/mp4,.mp4" required bind:files={files} /></label>
         <label><input type="checkbox" bind:checked={premium} /> Premium release after approval</label>
         <button class="primary" disabled={busy || !title.trim()}>{busy ? 'Uploading…' : 'Upload MP4'}</button>
@@ -103,7 +107,7 @@
     <h2>My uploads</h2>
     {#each videos as video}
       <article><div><strong>{video.title}{video.premium ? ' · Premium' : ''}</strong>
-        <p>{video.views} {video.views === 1 ? 'view' : 'views'} · {duration(video.watchedMs)} watched</p></div>
+        <p>{video.approved ? 'Approved' : 'Awaiting approval'} · {video.views} {video.views === 1 ? 'view' : 'views'} · {duration(video.watchedMs)} watched</p></div>
         {#if video.source?.state === 'READY'}<a href={'/watch/' + video.id}>Play video →</a>
         {:else}<span>{video.source?.state?.toLowerCase() ?? 'Source unavailable'}</span>{/if}
       </article>

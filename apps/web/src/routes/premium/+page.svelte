@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import Player from '$lib/Player.svelte';
+  import Player from '#lib/Player.svelte';
   import '../home.css';
 
   let plan = $state(null);
