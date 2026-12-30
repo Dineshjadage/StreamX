@@ -56,7 +56,7 @@ export function uploadVideo(db: PrismaClient): RequestHandler {
       }
 
       const video = await db.video.create({
-        data: { title, creatorId: res.locals.user.id, source: { create: { key, byteSize: bytes, mediaType: "video/mp4" } } },
+        data: { title, premium: req.query.premium === "true", creatorId: res.locals.user.id, source: { create: { key, byteSize: bytes, mediaType: "video/mp4" } } },
         select: { id: true, title: true, createdAt: true }
       });
       saved = true;

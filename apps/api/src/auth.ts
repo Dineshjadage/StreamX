@@ -1,3 +1,4 @@
+import { subscriptions } from "./subscriptions.js";
 import { playback } from "./hls.js";
 import { uploadVideo } from "./upload.js";
 import { createHash, randomBytes } from "node:crypto";
@@ -122,12 +123,15 @@ export function authRouter(db: PrismaClient) {
     res.json({ user: res.locals.user });
   });
 
+  const premium = subscriptions(db);
+  router.use("/premium", requireRole("VIEWER", "UPLOADER", "ADMIN"), premium);
+
   router.get("/studio/videos/:id/hls/:asset", requireRole("UPLOADER", "ADMIN"), playback(db));
 
   router.get("/studio/videos", requireRole("UPLOADER", "ADMIN"), async (_req, res) => {
     const videos = await db.video.findMany({
       where: { creatorId: res.locals.user.id }, orderBy: { createdAt: "desc" },
-      select: { id: true, title: true, createdAt: true, source: { select: { state: true } } }
+      select: { id: true, title: true, premium: true, createdAt: true, source: { select: { state: true } } }
     });
     const stats = await db.previewPlay.groupBy({
       by: ["videoId"],

@@ -43,6 +43,7 @@
     {#each ['Explore', 'Saved'] as name}
       <button aria-pressed={view === name} class={{active: view === name}} onclick={() => view = name}>{name}{name === 'Saved' && saved.length ? ' (' + saved.length + ')' : ''}</button>
     {/each}
+    <a href="/premium">Premium</a>
     <a href="/watch">My uploads</a>
   </nav>
 </div></header>

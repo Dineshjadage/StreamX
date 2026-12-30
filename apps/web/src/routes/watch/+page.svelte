@@ -18,6 +18,7 @@
     } catch { status = 'error'; }
   }
   let title = $state('');
+  let premium = $state(false);
   let files = $state();
   let views = $derived(videos.reduce((sum, video) => sum + video.views, 0));
   let time = $derived(videos.reduce((sum, video) => sum + video.watchedMs, 0));
@@ -39,7 +40,7 @@
     busy = true;
     message = '';
     try {
-      const response = await fetch('/auth/studio/videos?title=' + encodeURIComponent(title.trim()), {
+      const response = await fetch('/auth/studio/videos?title=' + encodeURIComponent(title.trim()) + '&premium=' + premium, {
         method: 'POST', headers: { 'Content-Type': 'video/mp4' }, body: files[0]
       });
       if (!response.ok) {
@@ -95,12 +96,13 @@
       <form onsubmit={upload}>
         <label>Video title<input required maxlength="200" bind:value={title} /></label>
         <label>MP4 file<input type="file" accept="video/mp4,.mp4" required bind:files={files} /></label>
+        <label><input type="checkbox" bind:checked={premium} /> Premium release after approval</label>
         <button class="primary" disabled={busy || !title.trim()}>{busy ? 'Uploading…' : 'Upload MP4'}</button>
       </form>
     </details>
     <h2>My uploads</h2>
     {#each videos as video}
-      <article><div><strong>{video.title}</strong>
+      <article><div><strong>{video.title}{video.premium ? ' · Premium' : ''}</strong>
         <p>{video.views} {video.views === 1 ? 'view' : 'views'} · {duration(video.watchedMs)} watched</p></div>
         {#if video.source?.state === 'READY'}<a href={'/watch/' + video.id}>Play video →</a>
         {:else}<span>{video.source?.state?.toLowerCase() ?? 'Source unavailable'}</span>{/if}

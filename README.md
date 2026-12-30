@@ -122,3 +122,11 @@ Open **My uploads** and sign in as an uploader or administrator. Upload a titled
 The studio list includes lifetime private preview views and watch time for each video. A view starts with the first positive progress report from a player session. Pausing and resuming continues that view. A full replay or reopening the player starts a new one. The player reports cumulative active milliseconds every five seconds and on pause or exit. The API keeps the largest reported value for each play so delayed or duplicate reports cannot increase the total twice.
 
 These figures reflect creator previews and may undercount interrupted sessions. They are client-reported diagnostics and are excluded from subscriber revenue calculations. Earlier previews have no recorded history.
+
+## Premium access
+
+Creators can mark new uploads as premium. New and existing videos start unapproved. The Premium page lists only approved, ready premium titles. Each playlist and segment request requires a current subscription, independent of the account role. Private creator previews continue to use the studio routes.
+
+For a local simulation set `STREAMX_TEST_CHECKOUT=true` in `apps/api/.env`, restart the API in development mode, and open **Premium**. Register or sign in, then start a 30-day test membership. Repeated activation preserves the current expiry. Test cancellation ends access immediately. There are no charges or automatic renewals.
+
+Production rejects test subscriptions and disables test checkout. Live billing and verified payment events require a payment provider. The API reserves non-sandbox grants for trusted server-side provisioning. The approval workflow belongs to the administration milestone.

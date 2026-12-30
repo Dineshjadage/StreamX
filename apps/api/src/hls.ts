@@ -52,7 +52,7 @@ export async function processNext(db: PrismaClient, videoId?: string) {
   return true;
 }
 
-export function playback(db: PrismaClient): RequestHandler {
+export function playback(db: PrismaClient, audience: "owner" | "premium" = "owner"): RequestHandler {
   return async (req, res) => {
     const id = String(req.params.id);
     const asset = String(req.params.asset);
@@ -62,7 +62,7 @@ export function playback(db: PrismaClient): RequestHandler {
       return;
     }
     const source = await db.videoSource.findFirst({
-      where: { videoId: id, state: "READY", video: { creatorId: res.locals.user.id } },
+      where: { videoId: id, state: "READY", video: audience === "premium" ? { premium: true, approved: true } : { creatorId: res.locals.user.id } },
       select: { attemptKey: true }
     });
     if (!source?.attemptKey) {

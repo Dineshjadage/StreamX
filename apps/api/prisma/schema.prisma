@@ -14,6 +14,7 @@ enum Role {
 }
 
 model User {
+  subscription Subscription?
   role         Role      @default(VIEWER)
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique
@@ -25,6 +26,8 @@ model User {
 }
 
 model Video {
+  premium Boolean @default(false)
+  approved Boolean @default(false)
   previews  PreviewPlay[]
   source    VideoSource?
   id        String   @id @default(uuid()) @db.Uuid
@@ -73,4 +76,12 @@ model PreviewPlay {
   video     Video  @relation(fields: [videoId], references: [id], onDelete: Cascade)
 
   @@id([videoId, playId])
+}
+
+model Subscription {
+  userId    String   @id @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  cancelledAt DateTime?
+  sandbox   Boolean  @default(true)
 }
