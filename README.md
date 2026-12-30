@@ -1,6 +1,6 @@
 # StreamX
 
-StreamX is a planned video platform where creators upload videos, viewers watch public or subscriber-only content, and administrators review uploads and handle reports. This document records the initial architecture.
+StreamX is a video platform where creators upload videos, viewers watch public or subscriber-only content, and administrators review uploads and handle reports. The SvelteKit website and the planned React Native app for Android and iOS will use the same Express API and PostgreSQL database.
 
 ## Application layout
 
@@ -20,7 +20,18 @@ StreamX is a planned video platform where creators upload videos, viewers watch 
 4. For each playback request, the API checks publication status and, for premium videos, an active entitlement. Access controls cover both playlists and media segments.
 5. Verified payment events update entitlements. Duplicate events must be safe to process.
 
-## Development milestones
+## 42-day development roadmap
+
+The first 14 days cover the website and backend. Mobile development starts on day 15. The milestones below describe planned work. The mobile app is not yet available.
+
+| Days | Phase | Target outcome |
+| --- | --- | --- |
+| 1–14 | Website and backend | Upload, moderate and watch videos on the web |
+| 15–28 | Android and iOS | Build a React Native app with Expo in `apps/mobile` |
+| 29–35 | Cross-platform integration | Keep access, viewing progress and creator metrics consistent across clients |
+| 36–42 | Testing and optimization | Verify critical journeys and prepare release builds |
+
+### Phase 1 — Website and backend
 
 | Day | Scope |
 | --- | --- |
@@ -38,6 +49,53 @@ StreamX is a planned video platform where creators upload videos, viewers watch 
 | 12 | Live streaming |
 | 13 | Security, performance and bug fixes |
 | 14 | End-to-end testing and documentation |
+
+### Phase 2 — Mobile app
+
+| Day | Scope |
+| --- | --- |
+| 15 | Set up Expo and TypeScript and launch on Android and iOS |
+| 16 | Build navigation, shared UI components and accessible screen layouts |
+| 17 | Connect registration and login to the existing API |
+| 18 | Restore sessions and handle expiry and logout |
+| 19 | Display the approved video catalog and posters |
+| 20 | Add search, category filters and empty states |
+| 21 | Play HLS video with seek and fullscreen controls |
+| 22 | Handle protected playback and subscription prompts |
+| 23 | Display membership status and test sandbox access |
+| 24 | Add watch history and resume controls |
+| 25 | Let creators select and upload videos with progress feedback |
+| 26 | Show processing status and private previews |
+| 27 | Display creator analytics and estimated earnings |
+| 28 | Test live playback and produce Android and iOS preview builds |
+
+### Phase 3 — Cross-platform integration
+
+Both clients use the API as the source of truth. Each device has its own session for the same account. The server checks permissions on every protected request. Neither client connects directly to PostgreSQL or decides who can access private media.
+
+| Day | Verification goal |
+| --- | --- |
+| 29 | Sign in on both platforms and verify role changes take effect on both |
+| 30 | Upload on mobile, review on the web and verify publication and removal on both |
+| 31 | Activate and cancel a sandbox membership and verify playlist and segment access across devices |
+| 32 | Pause on one device and resume on another without stale progress overwriting newer activity |
+| 33 | Retry watch events without double-counting views or eligible subscriber watch time |
+| 34 | Compare per-video earnings estimates on both clients using the same server totals |
+| 35 | Run a complete creator, moderator and viewer journey across web, Android and iOS |
+
+Creator estimates use eligible subscriber watch time per video. Views are reported separately. Sandbox memberships do not collect money or pay creators.
+
+### Phase 4 — Testing and optimization
+
+| Day | Scope |
+| --- | --- |
+| 36 | Run API, database migration and web regression tests |
+| 37 | Test Android and iOS on different screen sizes and check accessibility |
+| 38 | Verify session expiry, role enforcement and private media protection |
+| 39 | Test interrupted uploads, network recovery and playback buffering |
+| 40 | Measure and improve startup time, playback latency and API response times |
+| 41 | Fix release blockers and repeat cross-platform tests on release builds |
+| 42 | Document setup, deployment, rollback steps and remaining release limitations |
 
 ## Run the API locally
 
