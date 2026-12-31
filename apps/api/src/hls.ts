@@ -60,7 +60,7 @@ export async function processNext(db: PrismaClient, videoId?: string) {
   return true;
 }
 
-export function playback(db: PrismaClient, audience: "owner" | "premium" | "public" = "owner"): RequestHandler {
+export function playback(db: PrismaClient, audience: "owner" | "premium" | "public" | "admin" = "owner"): RequestHandler {
   return async (req, res) => {
     const id = String(req.params.id);
     const asset = String(req.params.asset);
@@ -69,8 +69,12 @@ export function playback(db: PrismaClient, audience: "owner" | "premium" | "publ
       res.sendStatus(404);
       return;
     }
+    if (audience === "admin" && res.locals.user?.role !== "ADMIN") return void res.sendStatus(403);
+    const video = audience === "admin" ? undefined
+      : audience === "owner" ? { creatorId: res.locals.user.id }
+      : { premium: audience === "premium", approved: true };
     const source = await db.videoSource.findFirst({
-      where: { videoId: id, state: "READY", video: audience === "owner" ? { creatorId: res.locals.user.id } : { premium: audience === "premium", approved: true } },
+      where: { videoId: id, state: "READY", video },
       select: { attemptKey: true }
     });
     if (!source?.attemptKey) {

@@ -137,6 +137,17 @@ New and existing accounts start as viewers. Registration ignores client-supplied
 
 To bootstrap an administrator, register the intended account, verify its identity, then use a trusted database connection to set that specific user's role to `ADMIN` by UUID. Administrative grants are managed directly by the database operator.
 
+## Administration and moderation
+
+Run `npm run db:deploy` and rebuild the API before starting this version. Sign in at `/watch` with an administrator account, then open **Admin** from Explore or go to `/admin`.
+
+- **Review queue** lists processed uploads awaiting a decision, oldest first. Preview a video, check rights and consent, then approve or withhold it. Admin previews do not add creator views or watch time.
+- **Published** and **Withheld** let moderators unpublish or restore a video without deleting its source. Unpublishing closes its open reports and blocks subsequent public and subscriber media requests. Creators retain private preview access.
+- **Open reports** shows reports from signed-in users. Use **Report video** below a public or premium player. Each account can have one open report per video. Dismissing a report leaves the video published.
+- **Accounts** lets admins grant or revoke upload access. Admin roles cannot be changed from this page.
+
+`GET /auth/admin/dashboard?section=pending&page=1` returns counts and up to 20 items. Other sections are `reports`, `published`, `withheld` and `users`. The dashboard includes the video revision when saving decisions to prevent overwriting another moderator's change. Refresh after a conflict. The API records the actor, action, target UUID and timestamp in `AdminEvent` in the same transaction as each decision.
+
 ## Private video uploads
 
 Signed-in uploaders and administrators can send an MP4 file to `POST /auth/studio/videos?title=...` as a raw binary body. Supply a URL-encoded title of up to 200 characters. For example, using a cookie jar previously populated by login:
@@ -185,7 +196,7 @@ These figures reflect creator previews and may undercount interrupted sessions. 
 
 ## Premium access
 
-Creators can mark new uploads as premium. New and existing videos start unapproved. The Premium page lists only approved, ready premium titles. Each playlist and segment request requires a current subscription, independent of the account role. Private creator previews continue to use the studio routes.
+Creators can mark new uploads as premium. New uploads start unapproved. The Premium page lists only approved, ready premium titles. Subscriber playback requires a current subscription for every playlist and segment request. Creators and moderators use separate private preview routes.
 
 For a local simulation set `STREAMX_TEST_CHECKOUT=true` in `apps/api/.env`, restart the API in development mode, and open **Premium**. Register or sign in, then start a 30-day test membership. Repeated activation preserves the current expiry. Test cancellation ends access immediately. There are no charges or automatic renewals.
 

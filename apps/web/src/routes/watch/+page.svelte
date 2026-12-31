@@ -107,7 +107,7 @@
     <h2>My uploads</h2>
     {#each videos as video}
       <article><div><strong>{video.title}{video.premium ? ' · Premium' : ''}</strong>
-        <p>{video.approved ? 'Approved' : 'Awaiting approval'} · {video.views} {video.views === 1 ? 'view' : 'views'} · {duration(video.watchedMs)} watched</p></div>
+        <p>{video.approved ? 'Approved' : video.revision ? 'Withheld' : 'Awaiting approval'} · {video.views} {video.views === 1 ? 'view' : 'views'} · {duration(video.watchedMs)} watched</p></div>
         {#if video.source?.state === 'READY'}<a href={'/watch/' + video.id}>Play video →</a>
         {:else}<span>{video.source?.state?.toLowerCase() ?? 'Source unavailable'}</span>{/if}
       </article>

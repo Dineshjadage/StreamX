@@ -22,6 +22,7 @@ model User {
   passwordHash String
   createdAt    DateTime @default(now())
   videos       Video[]
+  reports      VideoReport[]
   sessions     Session[]
 }
 
@@ -29,6 +30,8 @@ model Video {
   category String @default("General")
   premium Boolean @default(false)
   approved Boolean @default(false)
+  revision Int @default(0)
+  reports VideoReport[]
   previews  PreviewPlay[]
   source    VideoSource?
   id        String   @id @default(uuid()) @db.Uuid
@@ -85,4 +88,36 @@ model Subscription {
   expiresAt DateTime
   cancelledAt DateTime?
   sandbox   Boolean  @default(true)
+}
+
+model VideoReport {
+  id         String   @id @default(uuid()) @db.Uuid
+  videoId    String   @db.Uuid
+  video      Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  reporterId String   @db.Uuid
+  reporter   User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  reason     String   @db.VarChar(500)
+  createdAt  DateTime @default(now())
+  closedAt   DateTime?
+
+  @@index([closedAt, createdAt])
+  @@index([videoId, reporterId, closedAt])
+}
+
+enum AdminAction {
+  APPROVE
+  WITHHOLD
+  DISMISS_REPORT
+  GRANT_UPLOADS
+  REVOKE_UPLOADS
+}
+
+model AdminEvent {
+  id        String      @id @default(uuid()) @db.Uuid
+  actorId   String      @db.Uuid
+  action    AdminAction
+  targetId  String      @db.Uuid
+  createdAt DateTime    @default(now())
+
+  @@index([createdAt])
 }

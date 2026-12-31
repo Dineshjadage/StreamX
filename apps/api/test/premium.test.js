@@ -25,9 +25,11 @@ test("premium access lifecycle", { skip: !process.env.TEST_DATABASE_URL }, async
   const production = await start("production");
   const email = randomUUID() + "@example.test";
   const creatorId = randomUUID();
+  const videoId = randomUUID();
   const attemptKey = randomUUID();
   t.after(async () => {
     await Promise.all(servers.map(server => new Promise(resolve => server.close(resolve))));
+    await db.adminEvent.deleteMany({ where: { targetId: videoId } });
     await db.video.deleteMany({ where: { creatorId } });
     await db.user.deleteMany({ where: { OR: [{ id: creatorId }, { email }] } });
     await db.$disconnect();
@@ -41,7 +43,7 @@ test("premium access lifecycle", { skip: !process.env.TEST_DATABASE_URL }, async
     id: creatorId, role: "UPLOADER", email: "creator-" + email, displayName: "Creator", passwordHash: "unused"
   } });
   const video = await db.video.create({ data: {
-    creatorId: creator.id, title: "Premium video", premium: true,
+    id: videoId, creatorId: creator.id, title: "Premium video", premium: true,
     source: { create: { key: randomUUID(), byteSize: 100, mediaType: "video/mp4", state: "READY", attemptKey } }
   } });
   const account = { email, displayName: "Subscriber", password: "a long test password" };

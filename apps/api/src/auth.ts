@@ -1,6 +1,7 @@
 import { mountAnalytics } from "./analytics.js";
 import { subscriptions } from "./subscriptions.js";
 import { mountVideoRoutes } from "./videos.js";
+import { reportVideo } from "./reports.js";
 import { adminRouter } from "./admin.js";
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type Role, type PrismaClient } from "@prisma/client";
@@ -125,6 +126,7 @@ export function authRouter(db: PrismaClient) {
     res.json({ user: res.locals.user });
   });
 
+  router.post("/videos/:id/report", requireRole("VIEWER", "UPLOADER", "ADMIN"), reportVideo(db));
   router.use("/admin", requireRole("ADMIN"), adminRouter(db));
   const premium = subscriptions(db);
   router.use("/premium", requireRole("VIEWER", "UPLOADER", "ADMIN"), premium);

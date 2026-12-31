@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import ReportVideo from '#lib/ReportVideo.svelte';
   import Player from '#lib/Player.svelte';
   import '../home.css';
 
@@ -61,7 +62,7 @@
     </section>
     {#if selected && plan.active}
       <h2>{selected.title}</h2>
-      {#key selected.id}<Player title={selected.title} hls src={'/auth/premium/videos/' + selected.id + '/hls/index.m3u8'} />{/key}
+      {#key selected.id}<Player title={selected.title} hls src={'/auth/premium/videos/' + selected.id + '/hls/index.m3u8'} /><ReportVideo id={selected.id} />{/key}
     {/if}
     <h2>Premium videos</h2>
     {#each plan.videos as video}

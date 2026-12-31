@@ -20,7 +20,7 @@ export function mountVideoRoutes(router: Router, db: PrismaClient, creator: Requ
   router.get("/studio/videos", creator, async (_req, res) => {
     const videos = await db.video.findMany({
       where: { creatorId: res.locals.user.id }, orderBy: { createdAt: "desc" },
-      select: { id: true, title: true, premium: true, approved: true, createdAt: true, source: { select: { state: true } } }
+      select: { id: true, title: true, premium: true, approved: true, revision: true, createdAt: true, source: { select: { state: true } } }
     });
     const stats = await db.previewPlay.groupBy({
       by: ["videoId"],

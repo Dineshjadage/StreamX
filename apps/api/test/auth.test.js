@@ -87,6 +87,7 @@ test("authentication against PostgreSQL", { skip: !url && "Set TEST_DATABASE_URL
       await setRole("VIEWER");
       assert.equal((await studio(cookie)).status, 403);
     } finally {
+      await db.adminEvent.deleteMany({ where: { actorId: user.id } });
       await db.video.deleteMany({ where: { creatorId: { in: [target.id, user.id] } } });
       await db.user.delete({ where: { id: target.id } });
     }

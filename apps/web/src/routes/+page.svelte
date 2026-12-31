@@ -1,8 +1,10 @@
 <script>
+  import ReportVideo from '#lib/ReportVideo.svelte';
   import Player from '#lib/Player.svelte';
   import { onMount, tick } from 'svelte';
   import './home.css';
 
+  let admin = $state(false);
   let saved = $state([]);
   let view = $state('Explore');
   let selected = $state(null);
@@ -40,6 +42,8 @@
   function resetFilters() { query = ''; category = ''; }
   onMount(() => {
     void refresh();
+    fetch('/auth/me').then(response => response.ok ? response.json() : null)
+      .then(data => { admin = data?.user?.role === 'ADMIN'; }).catch(() => {});
     try {
       const ids = JSON.parse(localStorage.getItem('streamx:saved') || '[]');
       if (Array.isArray(ids)) saved = ids.filter(id => typeof id === "string");
@@ -66,6 +70,7 @@
     {/each}
     <a href="/premium">Premium</a>
     <a href="/watch">My uploads</a>
+    {#if admin}<a href="/admin">Admin</a>{/if}
   </nav>
 </div></header>
 {#snippet card(film)}
@@ -132,6 +137,7 @@
       <h2 id="detail-title">{selected.title}</h2>
       <p class="by">By {selected.creator}</p>
       <button class="primary" aria-pressed={saved.includes(selected.id)} onclick={() => toggle(selected.id)}>{saved.includes(selected.id) ? 'Remove from saved' : 'Save film'}</button>
+      <ReportVideo id={selected.id} />
     </div>
   {/if}
 </dialog>
