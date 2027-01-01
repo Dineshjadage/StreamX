@@ -70,7 +70,7 @@
 
 <svelte:head><title>Moderation | StreamX</title></svelte:head>
 <main class="shelves saved">
-  <a href="/">← Explore</a>
+  <a href="/">← Explore</a> · <a href="/live">Moderate live streams →</a>
   <div class="heading">
     <h1>Moderation</h1>
     {#if !denied}<button disabled={busy} onclick={() => load()}>Refresh</button>{/if}

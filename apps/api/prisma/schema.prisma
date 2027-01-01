@@ -110,6 +110,7 @@ enum AdminAction {
   DISMISS_REPORT
   GRANT_UPLOADS
   REVOKE_UPLOADS
+  STOP_LIVE
 }
 
 model AdminEvent {

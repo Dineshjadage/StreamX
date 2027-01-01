@@ -201,3 +201,25 @@ Creators can mark new uploads as premium. New uploads start unapproved. The Prem
 For a local simulation set `STREAMX_TEST_CHECKOUT=true` in `apps/api/.env`, restart the API in development mode, and open **Premium**. Register or sign in, then start a 30-day test membership. Repeated activation preserves the current expiry. Test cancellation ends access immediately. There are no charges or automatic renewals.
 
 Production rejects test subscriptions and disables test checkout. Live billing and verified payment events require a payment provider. The API reserves non-sandbox grants for trusted server-side provisioning.
+
+## Live broadcasts
+
+Sign in through **My uploads** with an uploader or administrator account. Open **Live** at `/live`, choose **Preview camera**, allow video and audio, then enter a title. The preview stays on your device until you choose **Go live**. Only broadcast material you have permission to share. Live broadcasts are public and appear automatically after the first three HLS segments. They do not enter the uploaded video review queue.
+
+Open **Live** in a second browser to watch. The directory refreshes every four seconds. Choose **Watch live** and press play. Use **End broadcast** to stop. Administrators can use **Moderate live streams** from `/admin` to stop another creator's stream. The API records this action in `AdminEvent`.
+
+### Setup and limits
+
+- Apply the database migrations, rebuild the API and install FFmpeg with WebM, VP8, Opus, libx264 and AAC support on the API host. The upload worker runs separately and is not needed for live streams.
+- Broadcast from HTTPS or localhost with a camera, microphone and a browser supporting MediaRecorder with VP8 and Opus in WebM. In production, route `/auth` to the API on the same origin and allow 2 MiB request bodies.
+- Use a single API process. It accepts one broadcast per creator and up to four at once. Each encoder writes a rolling playlist in a private temporary directory. Run with limited privileges and CPU, memory and disk limits.
+- Leaving the page requests a stop. Signing out of the broadcasting session, revoking uploader access in the dashboard, shutting down the API or receiving no chunks for 20 seconds ends the stream. New media requests then fail. Temporary media is removed when FFmpeg closes. A hard crash may leave temporary files behind.
+- This version has no recording, replay, subscriber restriction or earnings tracking for live streams. Restarting the API ends all broadcasts.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/auth/live` | Start with a JSON title of 1–120 characters |
+| POST | `/auth/live/:id/chunks/:sequence` | Send sequential `video/webm` chunks starting at 0 from the initiating session |
+| GET | `/auth/live` | List playable public broadcasts |
+| GET | `/auth/live/:id/hls/:asset` | Fetch `index.m3u8` or a listed segment |
+| POST | `/auth/live/:id/stop` | End as owner or admin with an empty JSON object |

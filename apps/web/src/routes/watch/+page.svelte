@@ -95,6 +95,7 @@
       <div>Watch time<strong>{duration(time)}</strong></div>
     </section>
     <p>Private previews only. These plays are excluded from subscriber earnings.</p>
+    <a class="broadcast" href="/live">Go live →</a>
     <details><summary>Upload video</summary>
       <form onsubmit={upload}>
         <label>Video title<input required maxlength="200" bind:value={title} /></label>
@@ -117,6 +118,7 @@
   {#if message}<p role="alert">{message}</p>{/if}
 </main>
 <style>
+  .broadcast { display:inline-block; margin-top:1rem; color:var(--mint); }
   form { max-width: 22rem; } label { display: grid; margin: .8rem 0; gap: .3rem; }
   input { font: inherit; padding: .6rem; }
   article { padding: .8rem 0; border-bottom: 1px solid #394139; display:flex; justify-content:space-between; gap:.8rem; }

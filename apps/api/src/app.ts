@@ -1,3 +1,4 @@
+import { liveService } from "./live.js";
 import express from "express";
 
 import type { PrismaClient } from "@prisma/client";
@@ -20,6 +21,10 @@ export function createApp(checkDatabase: () => Promise<void>, db?: PrismaClient)
     }
   });
 
-  if (db) app.use("/auth", authRouter(db));
+  if (db) {
+    const live = liveService(db);
+    app.locals.shutdownLive = live.shutdown;
+    app.use("/auth", authRouter(db, live));
+  }
   return app;
 }

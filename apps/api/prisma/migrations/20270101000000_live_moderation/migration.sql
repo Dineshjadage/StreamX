@@ -1,0 +1,1 @@
+ALTER TYPE "AdminAction" ADD VALUE 'STOP_LIVE';

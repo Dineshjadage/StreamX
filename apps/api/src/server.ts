@@ -14,6 +14,7 @@ const app = createApp(async () => {
 
 const server = app.listen(port, () => console.log(`StreamX API listening on port ${port}`));
 function shutdown() {
+  app.locals.shutdownLive();
   server.close(async () => { await db.$disconnect(); });
 }
 process.once("SIGTERM", shutdown);

@@ -11,7 +11,7 @@ const pending = { approved: false, revision: 0, source: { state: "READY" } } as 
 const pageSize = 20;
 
 // Mounted behind requireRole("ADMIN") for every request, including individual segments.
-export function adminRouter(db: PrismaClient) {
+export function adminRouter(db: PrismaClient, revokeUploads: (id: string) => void) {
   const router = Router();
   router.get("/videos/:id/hls/:asset", playback(db, "admin"));
 
@@ -69,6 +69,7 @@ export function adminRouter(db: PrismaClient) {
       return true;
     });
     if (!changed) return void res.status(404).json({ error: "No manageable user found." });
+    if (role === "VIEWER") revokeUploads(id);
     res.sendStatus(204);
   });
 

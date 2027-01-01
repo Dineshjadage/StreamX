@@ -1,7 +1,7 @@
 <script>
   import { sendProgress } from './progress.js';
   import { onMount } from 'svelte';
-  let { src, title, poster, hls = false, videoId } = $props();
+  let { src, title, poster, hls = false, live = false, videoId } = $props();
   let video;
   let syncFailed = $state(false);
   let message = $state('');
@@ -45,14 +45,16 @@
     let stopped = false;
     let engine;
     async function attach() {
-      if (!hls || video.canPlayType('application/vnd.apple.mpegurl')) {
+      const nativeHls = video.canPlayType('application/vnd.apple.mpegurl');
+      if (!hls || (nativeHls && (!live || !window.MediaSource))) {
         video.src = src;
         return;
       }
       const { default: Hls } = await import('hls.js/light');
       if (stopped) return;
       if (!Hls.isSupported()) {
-        message = 'This browser cannot play HLS video.';
+        if (nativeHls) video.src = src;
+        else message = 'This browser cannot play HLS video.';
         return;
       }
       engine = new Hls();
