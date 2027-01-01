@@ -110,6 +110,21 @@ npm start
 
 The server defaults to port 3000. `GET /health` checks that the process is responding. `GET /ready` runs a database query and returns HTTP 503 when PostgreSQL is unavailable. Run `npm test` from `apps/api` to compile the service and exercise both endpoints.
 
+## Serve the website and API together
+
+Build both apps, apply the database migrations and start one server from the repository root. Configure `apps/api/.env` as above. The site uses production cookies and disables test checkout. Use HTTPS for a public deployment, set `ORIGIN` to the public site URL and forward the entire site to the API port.
+
+```sh
+npm --prefix apps/web ci
+npm --prefix apps/web run build
+npm --prefix apps/api ci
+npm --prefix apps/api run db:deploy
+npm --prefix apps/api run build
+npm --prefix apps/api run start:site
+```
+
+The combined server handles `/auth`, `/health` and `/ready` directly and serves SvelteKit on the same origin. Keep both build directories available. Run `npm --prefix apps/api run worker` in another terminal to process uploads. Check that `/auth/catalog` returns JSON and `/` returns HTML on the same port.
+
 ## Account API
 
 Send JSON for account requests. After registration, sign in and keep the session cookie for later requests.
@@ -172,11 +187,19 @@ To include the end-to-end decoding test, set `TEST_MP4_FIXTURE` to a valid MP4 s
 
 ## Viewer homepage
 
-From `apps/web`, run `npm ci` and `npm run dev`, then open the local URL printed by Vite. For a production build, run `npm run build` and `npm start`. Set the web server's `PORT` to a free port if the API is running on port 3000.
+From `apps/web`, run `npm ci` and `npm run dev`, then open the local URL printed by Vite. For production use the combined server above. Running `npm start` in `apps/web` alone serves only the frontend and requires separate routing for `/auth`.
 
 Explore fetches approved, ready, free uploads from `GET /auth/catalog`. New uploads accept an optional `category` query parameter (40 characters maximum). Existing uploads default to General. The worker generates thumbnails for new renditions. Older videos use the bundled fallback image.
 
-An administrator can approve or withdraw a video by sending `POST /auth/admin/videos/<video-id>/approval` with a JSON body such as `{"approved":true}` or `{"approved":false}`. Approval requires a ready source. The API verifies publication status for every public playlist, segment and poster request. Premium videos stay in the subscriber catalog. Saved titles are local to the browser.
+An administrator can approve or withdraw a video by sending `POST /auth/admin/videos/<video-id>/approval` with a JSON body such as `{"approved":true}` or `{"approved":false}`. Approval requires a ready source. The API verifies publication status for every public playlist, segment and poster request. Premium videos stay in the subscriber catalog. Signed-in users save public films to their account. Signing out hides that collection, including in other open tabs. Guest saves last only while the Explore page stays open. Older browser-wide lists have no trustworthy owner and are never imported into an account. Signing in or out removes the old shared key.
+
+### Browsing and saved films
+
+The public catalog, premium catalog and creator dashboard accept a positive `page` number starting at 1. Responses include `page`, `pageSize`, `total` and up to 20 videos ordered newest first with a stable ID tie-breaker. The studio also returns lifetime preview totals in `views` and `watchedMs` across all pages.
+
+- Use `GET /auth/catalog?q=travel&category=Films&page=1` to search titles, creators and categories across all eligible videos. The category filter requires an exact match.
+- Use `POST /auth/saved/:id` with `{"saved":true}` or `{"saved":false}` and the current session cookie to save or remove a public film.
+- Use `GET /auth/catalog?saved=true` to list the current account's saved films. Withheld, failed and premium videos are excluded.
 
 ## Search and playback
 
@@ -184,11 +207,11 @@ On Explore, search the public catalog by title, creator, or category. Combine th
 
 Use **My uploads** to sign in with an uploader or administrator account. Ready uploads open in a player with native controls. The player uses native HLS where available and loads hls.js on browsers with Media Source Extensions. The existing API checks the session and ownership on each media request.
 
-For local playback, start PostgreSQL, the API on port 3000, the worker, and the Vite dev server. Open the Vite URL. Its development proxy sends `/auth` requests to the API. For production, serve the web app and API under the same HTTPS origin, forwarding `/auth/*` (including playlists and segments) to the API and other paths to the web server. Preserve cookies and disable shared caching for private routes.
+For local playback, start PostgreSQL, the API on port 3000, the worker, and the Vite dev server. Open the Vite URL. Its development proxy sends `/auth` requests to the API. For production, use the combined site or route `/auth/*` (including playlists and segments) to the API and other paths to the web server under the same HTTPS origin. Preserve cookies and disable shared caching for private routes.
 
 ## Creator dashboard
 
-Open **My uploads** and sign in as an uploader or administrator. Upload a titled MP4 and keep the worker running. The page refreshes pending items every five seconds. Open a ready video to preview it.
+Open **My uploads** and sign in as an uploader or administrator. Upload a titled MP4 and keep the worker running. The page checks queued and processing uploads on the current page every five seconds. Failed uploads show a retry instruction. Moderation labels appear only after processing succeeds. Open a ready video to preview it.
 
 The studio list includes lifetime private preview views and watch time for each video. A view starts with the first positive progress report from a player session. Pausing and resuming continues that view. A full replay or reopening the player starts a new one. The player reports cumulative active milliseconds every five seconds and on pause or exit. It retries temporary failures twice with the same play ID and shows a warning if delivery fails while the player is open. The API keeps the largest reported value for each play so delayed or duplicate reports cannot increase the total twice.
 
@@ -211,7 +234,7 @@ Open **Live** in a second browser to watch. The directory refreshes every four s
 ### Setup and limits
 
 - Apply the database migrations, rebuild the API and install FFmpeg with WebM, VP8, Opus, libx264 and AAC support on the API host. The upload worker runs separately and is not needed for live streams.
-- Broadcast from HTTPS or localhost with a camera, microphone and a browser supporting MediaRecorder with VP8 and Opus in WebM. In production, route `/auth` to the API on the same origin and allow 2 MiB request bodies.
+- Broadcast from HTTPS or localhost with a camera, microphone and a browser supporting MediaRecorder with VP8 and Opus in WebM. The combined site handles live traffic on the same origin. If using a separate proxy, allow 2 MiB per live chunk and the configured maximum size for MP4 uploads.
 - Use a single API process. It accepts one broadcast per creator and up to four at once. Each encoder writes a rolling playlist in a private temporary directory. Run with limited privileges and CPU, memory and disk limits.
 - Leaving the page requests a stop. Signing out of the broadcasting session, revoking uploader access in the dashboard, shutting down the API or receiving no chunks for 20 seconds ends the stream. New media requests then fail. Temporary media is removed when FFmpeg closes. A hard crash may leave temporary files behind.
 - This version has no recording, replay, subscriber restriction or earnings tracking for live streams. Restarting the API ends all broadcasts.

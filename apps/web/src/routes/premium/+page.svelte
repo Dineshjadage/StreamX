@@ -1,5 +1,7 @@
 <script>
   import { onMount } from 'svelte';
+  import { accountChanged } from '#lib/account.js';
+  import Pager from '#lib/Pager.svelte';
   import ReportVideo from '#lib/ReportVideo.svelte';
   import Player from '#lib/Player.svelte';
   import '../home.css';
@@ -13,15 +15,15 @@
   let busy = $state(true);
   let message = $state('');
 
-  async function refresh() {
-    const response = await fetch('/auth/premium', { cache: 'no-store' });
+  async function refresh(page = 1) {
+    const response = await fetch('/auth/premium?page=' + page, { cache: 'no-store' });
     if (response.status === 401) plan = null;
     else if (response.ok) plan = await response.json();
     else throw Error('Unable to load your subscription.');
-    if (!plan?.active) selected = null;
+    if (!plan?.active || !plan.videos.some(video => video.id === selected?.id)) selected = null;
   }
 
-  async function action(path, body = {}) {
+  async function action(path, body = {}, page = 1) {
     busy = true;
     message = '';
     try {
@@ -34,12 +36,13 @@
           const result = await response.json().catch(() => ({}));
           throw Error(result.error || 'Request failed. Please try again.');
         }
+        if (path === 'login' || path === 'logout') accountChanged();
         if (path === 'register') {
           registering = false;
           message = 'Account created. Sign in to continue.';
         }
       }
-      await refresh();
+      await refresh(page);
     } catch (error) { message = error.message; }
     finally { busy = false; password = ''; }
   }
@@ -71,6 +74,7 @@
         {:else}<span>Subscribers only</span>{/if}
       </article>
     {:else}<p>Approved premium videos will appear here.</p>{/each}
+    <Pager page={plan.page} total={plan.total} pageSize={plan.pageSize} {busy} change={page => action(null, {}, page)} />
     <button disabled={busy} onclick={() => action('logout')}>Sign out</button>
   {:else if !busy}
     <form onsubmit={event => {

@@ -1,3 +1,4 @@
+import { newestFirst, pagination, pageSize } from "./pagination.js";
 import { playback } from "./hls.js";
 import type { PrismaClient } from "@prisma/client";
 import { Router } from "express";
@@ -6,16 +7,21 @@ export function subscriptions(db: PrismaClient) {
   const router = Router();
   const sandbox = process.env.NODE_ENV !== "production" && process.env.STREAMX_TEST_CHECKOUT === "true";
 
-  router.get("/", async (_req, res) => {
+  router.get("/", async (req, res) => {
+    const paging = pagination(req.query.page);
+    if (!paging) return void res.sendStatus(400);
+    const { page, take, skip } = paging;
     const subscription = await db.subscription.findUnique({ where: { userId: res.locals.user.id } });
     const active = subscription && (!subscription.sandbox || sandbox) &&
       !subscription.cancelledAt && subscription.expiresAt > new Date();
+    const where = { approved: true, premium: true, source: { state: "READY" } } as const;
+    const total = await db.video.count({ where });
     const videos = await db.video.findMany({
-      where: { approved: true, premium: true, source: { state: "READY" } },
+      where, take, skip,
       select: { id: true, title: true, creator: { select: { displayName: true } } },
-      orderBy: { createdAt: "desc" }
+      orderBy: [...newestFirst]
     });
-    res.json({ active: Boolean(active), expiresAt: active ? subscription.expiresAt : null, sandbox: sandbox && (subscription?.sandbox ?? true), videos });
+    res.json({ page, pageSize, total, active: Boolean(active), expiresAt: active ? subscription.expiresAt : null, sandbox: sandbox && (subscription?.sandbox ?? true), videos });
   });
 
   router.post("/subscribe", async (_req, res) => {

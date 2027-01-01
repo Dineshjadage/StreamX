@@ -1,4 +1,7 @@
 <script>
+  import { accountChanged } from '#lib/account.js';
+  import { uploadStatus } from '#lib/uploadStatus.js';
+  import Pager from '#lib/Pager.svelte';
   import { onMount } from 'svelte';
   import '../home.css';
   let videos = $state([]);
@@ -7,22 +10,31 @@
   let password = $state('');
   let message = $state('');
   let busy = $state(false);
-  async function load() {
+  let stats = $state({ total: 0, views: 0, watchedMs: 0, page: 1, pageSize: 20 });
+  let fetching = $state(false);
+  let request = 0;
+  async function load(page = stats.page) {
+    const current = ++request;
+    fetching = true;
     try {
-      const response = await fetch('/auth/studio/videos', { cache: 'no-store' });
+      const response = await fetch('/auth/studio/videos?page=' + page, { cache: 'no-store' });
+      if (current !== request) return;
       if (response.status === 401) { status = 'login'; return; }
       if (response.status === 403) { status = 'denied'; return; }
       if (!response.ok) throw Error();
-      videos = (await response.json()).videos;
+      const { videos: items, ...summary } = await response.json();
+      if (current !== request) return;
+      if (!items.length && page > 1) return load(1);
+      videos = items;
+      stats = summary;
       status = 'ready';
-    } catch { status = 'error'; }
+    } catch { if (current === request) status = 'error'; }
+    finally { if (current === request) fetching = false; }
   }
   let title = $state('');
   let category = $state('');
   let premium = $state(false);
   let files = $state();
-  let views = $derived(videos.reduce((sum, video) => sum + video.views, 0));
-  let time = $derived(videos.reduce((sum, video) => sum + video.watchedMs, 0));
   function duration(ms) {
     const seconds = Math.floor(ms / 1000);
     return Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's';
@@ -30,7 +42,7 @@
   onMount(() => {
     void load();
     const timer = setInterval(() => {
-      if (status === 'ready' && !busy && videos.some(v => ['QUEUED','PROCESSING'].includes(v.source?.state))) void load();
+      if (status === 'ready' && !fetching && !busy && videos.some(v => ['QUEUED','PROCESSING'].includes(v.source?.state))) void load();
     }, 5000);
     return () => clearInterval(timer);
   });
@@ -52,7 +64,7 @@
       premium = false;
       category = '';
       title = '';
-      await load();
+      await load(1);
     } catch { message = 'Upload failed. Check your connection.'; }
     finally { busy = false; }
   }
@@ -60,6 +72,9 @@
     try {
       const response = await fetch('/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (!response.ok) throw Error();
+      ++request;
+      fetching = false;
+      accountChanged();
       videos = [];
       email = '';
       message = '';
@@ -72,7 +87,7 @@
     message = '';
     try {
       const response = await fetch('/auth/login', { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify({email, password}) });
-      if (response.ok) await load();
+      if (response.ok) { accountChanged(); await load(1); }
       else message = response.status === 429 ? 'Too many attempts. Try again later.' : 'Sign-in failed. Check your details.';
     } catch { message = 'Sign-in is temporarily unavailable.'; }
     finally { busy = false; password = ''; }
@@ -87,12 +102,12 @@
     <button class="primary" disabled={busy}>Sign in</button>
   </form>
   {:else if status === 'denied'}<p>Your account needs uploader access to use private previews.</p>
-  {:else if status === 'error'}<p>Could not load uploads.</p><button class="primary" onclick={load}>Retry</button>
+  {:else if status === 'error'}<p>Could not load uploads.</p><button class="primary" onclick={() => load()}>Retry</button>
   {:else}
     <section aria-label="Private preview totals">
-      <div>Uploads<strong>{videos.length}</strong></div>
-      <div>Preview views<strong>{views}</strong></div>
-      <div>Watch time<strong>{duration(time)}</strong></div>
+      <div>Uploads<strong>{stats.total}</strong></div>
+      <div>Preview views<strong>{stats.views}</strong></div>
+      <div>Watch time<strong>{duration(stats.watchedMs)}</strong></div>
     </section>
     <p>Private previews only. These plays are excluded from subscriber earnings.</p>
     <a class="broadcast" href="/live">Go live →</a>
@@ -108,11 +123,12 @@
     <h2>My uploads</h2>
     {#each videos as video}
       <article><div><strong>{video.title}{video.premium ? ' · Premium' : ''}</strong>
-        <p>{video.approved ? 'Approved' : video.revision ? 'Withheld' : 'Awaiting approval'} · {video.views} {video.views === 1 ? 'view' : 'views'} · {duration(video.watchedMs)} watched</p></div>
+        <p>{uploadStatus(video)} · {video.views} {video.views === 1 ? 'view' : 'views'} · {duration(video.watchedMs)} watched</p></div>
         {#if video.source?.state === 'READY'}<a href={'/watch/' + video.id}>Play video →</a>
-        {:else}<span>{video.source?.state?.toLowerCase() ?? 'Source unavailable'}</span>{/if}
+        {/if}
       </article>
     {:else}<p>Your uploaded videos will appear here.</p>{/each}
+    <Pager page={stats.page} total={stats.total} pageSize={stats.pageSize} busy={fetching || busy} change={load} />
   {/if}
   {#if status === 'ready' || status === 'denied'}<button class="primary" onclick={signOut}>Sign out</button>{/if}
   {#if message}<p role="alert">{message}</p>{/if}

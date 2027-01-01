@@ -1,3 +1,4 @@
+import { catalog, saveVideo } from "./catalog.js";
 import type { liveService } from "./live.js";
 import { mountAnalytics } from "./analytics.js";
 import { subscriptions } from "./subscriptions.js";
@@ -107,25 +108,33 @@ export function authRouter(db: PrismaClient, live: ReturnType<typeof liveService
     res.json({ user: { id: user.id, email: user.email, displayName: user.displayName, role: user.role } });
   });
 
-  function requireRole(...roles: Role[]): express.RequestHandler {
-    return async (req, res, next) => {
-      const hash = readToken(req);
-      const session = hash && await db.session.findFirst({
-        where: { tokenHash: hash, expiresAt: { gt: new Date() } }, select: { user: { select: publicUser } }
-      });
-      if (!session) {
-        res.status(401).json({ error: "Sign in required." });
-        return;
-      }
-      if (!roles.includes(session.user.role)) {
-        res.status(403).json({ error: "Insufficient permissions." });
-        return;
-      }
+  async function loadSession(req: Request, res: express.Response) {
+    const hash = readToken(req);
+    if (!hash) return;
+    const session = await db.session.findFirst({
+      where: { tokenHash: hash, expiresAt: { gt: new Date() } }, select: { user: { select: publicUser } }
+    });
+    if (session) {
       res.locals.session = hash;
       res.locals.user = session.user;
+    }
+    return session?.user;
+  }
+
+  function requireRole(...roles: Role[]): express.RequestHandler {
+    return async (req, res, next) => {
+      const user = await loadSession(req, res);
+      if (!user) return void res.status(401).json({ error: "Sign in required." });
+      if (!roles.includes(user.role)) return void res.status(403).json({ error: "Insufficient permissions." });
       next();
     };
   }
+
+  router.get("/catalog", async (req, res, next) => {
+    await loadSession(req, res);
+    next();
+  }, catalog(db));
+  router.post("/saved/:id", requireRole("VIEWER", "UPLOADER", "ADMIN"), saveVideo(db));
 
   mountAnalytics(router, db, requireRole("UPLOADER", "ADMIN"));
   router.get("/me", requireRole("VIEWER", "UPLOADER", "ADMIN"), (_req, res) => {

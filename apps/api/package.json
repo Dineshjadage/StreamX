@@ -9,8 +9,9 @@
   "scripts": {
     "build": "prisma generate && tsc",
     "start": "node --env-file-if-exists=.env dist/server.js",
+    "start:site": "node --env-file-if-exists=.env dist/server.js --site",
     "worker": "node --env-file-if-exists=.env dist/worker.js",
-    "test": "npm run build && node --test test/*.test.js",
+    "test": "npm run build && node --test --test-concurrency=1 test/*.test.js",
     "db:deploy": "prisma migrate deploy"
   },
   "dependencies": {
