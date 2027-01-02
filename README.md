@@ -125,6 +125,14 @@ npm --prefix apps/api run start:site
 
 The combined server handles `/auth`, `/health` and `/ready` directly and serves SvelteKit on the same origin. Keep both build directories available. Run `npm --prefix apps/api run worker` in another terminal to process uploads. Check that `/auth/catalog` returns JSON and `/` returns HTML on the same port.
 
+## Browser requests and sessions
+
+Use the same origin for the website and API. When HTTPS terminates at a proxy, set `ORIGIN` on the API to the exact public origin, for example `https://stream.example.com`. Include a non-default port if applicable. Omit paths, credentials, queries and fragments. For local HTTP development leave it unset. The API then uses its request protocol and Host header.
+
+- Browser writes under `/auth` must match the site origin when the browser supplies Origin or Fetch Metadata headers. This includes JSON, MP4 uploads and live video chunks. Clients without those headers still need the appropriate session and role.
+- The API and combined site block framing and restrict camera and microphone use to the current origin. Authenticated responses use `Cache-Control: no-store`.
+- Signing in or out refreshes other open StreamX tabs in the same browser using a storage event. The notification carries no account data. Restored pages reload session-dependent state. The server checks session expiry and the current role on each protected request.
+
 ## Account API
 
 Send JSON for account requests. After registration, sign in and keep the session cookie for later requests.
@@ -197,7 +205,7 @@ An administrator can approve or withdraw a video by sending `POST /auth/admin/vi
 
 The public catalog, premium catalog and creator dashboard accept a positive `page` number starting at 1. Responses include `page`, `pageSize`, `total` and up to 20 videos ordered newest first with a stable ID tie-breaker. The studio also returns lifetime preview totals in `views` and `watchedMs` across all pages.
 
-- Use `GET /auth/catalog?q=travel&category=Films&page=1` to search titles, creators and categories across all eligible videos. The category filter requires an exact match.
+- Use `GET /auth/catalog?q=travel&category=Films&page=1` to search titles, creators and categories across all eligible videos. The category filter requires an exact match. Send `categories=false` to skip generating the category list on subsequent requests. The total and saved count still cover the full matching collection and all available saved films respectively.
 - Use `POST /auth/saved/:id` with `{"saved":true}` or `{"saved":false}` and the current session cookie to save or remove a public film.
 - Use `GET /auth/catalog?saved=true` to list the current account's saved films. Withheld, failed and premium videos are excluded.
 
@@ -211,7 +219,7 @@ For local playback, start PostgreSQL, the API on port 3000, the worker, and the 
 
 ## Creator dashboard
 
-Open **My uploads** and sign in as an uploader or administrator. Upload a titled MP4 and keep the worker running. The page checks queued and processing uploads on the current page every five seconds. Failed uploads show a retry instruction. Moderation labels appear only after processing succeeds. Open a ready video to preview it.
+Open **My uploads** and sign in as an uploader or administrator. Upload a titled MP4 and keep the worker running. The visible page checks queued and processing uploads on the current page every five seconds. Background tabs pause these checks until visible again. Failed uploads show a retry instruction. Moderation labels appear only after processing succeeds. Open a ready video to preview it.
 
 The studio list includes lifetime private preview views and watch time for each video. A view starts with the first positive progress report from a player session. Pausing and resuming continues that view. A full replay or reopening the player starts a new one. The player reports cumulative active milliseconds every five seconds and on pause or exit. It retries temporary failures twice with the same play ID and shows a warning if delivery fails while the player is open. The API keeps the largest reported value for each play so delayed or duplicate reports cannot increase the total twice.
 
@@ -229,7 +237,7 @@ Production rejects test subscriptions and disables test checkout. Live billing a
 
 Sign in through **My uploads** with an uploader or administrator account. Open **Live** at `/live`, choose **Preview camera**, allow video and audio, then enter a title. The preview stays on your device until you choose **Go live**. Only broadcast material you have permission to share. Live broadcasts are public and appear automatically after the first three HLS segments. They do not enter the uploaded video review queue.
 
-Open **Live** in a second browser to watch. The directory refreshes every four seconds. Choose **Watch live** and press play. Use **End broadcast** to stop. Administrators can use **Moderate live streams** from `/admin` to stop another creator's stream. The API records this action in `AdminEvent`.
+Open **Live** in a second browser to watch. The directory refreshes every four seconds while visible. Background tabs pause directory refreshes and resume immediately when visible again. This does not pause a broadcast. Choose **Watch live** and press play. Use **End broadcast** to stop. Administrators can use **Moderate live streams** from `/admin` to stop another creator's stream. The API records this action in `AdminEvent`.
 
 ### Setup and limits
 

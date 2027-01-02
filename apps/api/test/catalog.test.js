@@ -53,6 +53,12 @@ test("catalog, account saves and creator pagination", { skip: !process.env.TEST_
     const first = await (await get(path)).json();
     const last = await (await get(path + "&page=2")).json();
     assert.equal(first.total, 21);
+    assert.ok(first.categories.includes(category));
+    const compact = await (await get(path + "&categories=false")).json();
+    assert.equal(compact.categories, undefined);
+    assert.deepEqual(compact.videos, first.videos);
+    assert.equal(compact.total, first.total);
+    assert.equal((await get(path + "&categories=bad")).status, 400);
     assert.equal(first.videos.length, 20);
     assert.equal(last.videos.length, 1);
     assert.equal(last.videos[0].id, firstId);
@@ -66,6 +72,14 @@ test("catalog, account saves and creator pagination", { skip: !process.env.TEST_
     }
     assert.equal((await get("/premium", viewer).then(r => r.json())).videos.length, 20);
     assert.ok((await get("/premium?page=2", viewer).then(r => r.json())).videos.length > 0);
+  });
+
+  await t.test("unfiltered totals and rows agree with and without categories", async () => {
+    const full = await (await get("/catalog", viewer)).json();
+    const compact = await (await get("/catalog?categories=false", viewer)).json();
+    assert.ok(full.total >= 21);
+    assert.equal(full.total, compact.total);
+    assert.deepEqual(full.videos, compact.videos);
   });
 
   await t.test("totals include previews outside the current creator page", async () => {
@@ -87,6 +101,9 @@ test("catalog, account saves and creator pagination", { skip: !process.env.TEST_
     for (let i = 0; i < 2; i++) assert.equal((await save(viewer, firstId, true)).status, 204);
     const mine = await (await get(saved, viewer)).json();
     assert.equal(mine.savedCount, 1);
+    const filtered = await (await get(saved + "&q=missing&categories=false", viewer)).json();
+    assert.equal(filtered.total, 0);
+    assert.equal(filtered.savedCount, 1);
     assert.equal(mine.videos[0].saved, true);
     assert.equal((await (await get(saved, owner)).json()).total, 0);
     assert.equal((await (await get(path + "&page=2")).json()).videos[0].saved, false);

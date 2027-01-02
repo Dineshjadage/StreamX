@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import { pollVisible } from '#lib/poll.js';
   import Player from '#lib/Player.svelte';
   import Broadcast from '#lib/Broadcast.svelte';
   import '../home.css';
@@ -12,11 +13,18 @@
   let notice = $state('');
   let loading = $state(true);
   let request = 0;
+  let controller;
+  let disposed = false;
 
   async function refresh() {
+    if (disposed) return;
     const current = ++request;
+    controller?.abort();
+    controller = new AbortController();
     try {
-      const response = await fetch('/auth/live', { cache: 'no-store' });
+      const response = await fetch('/auth/live', {
+        cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])
+      });
       if (!response.ok) throw Error();
       const data = await response.json();
       if (current !== request) return;
@@ -28,7 +36,7 @@
       }
     } catch {
       if (current === request) error = 'Unable to refresh live broadcasts. Retrying…';
-    } finally { loading = false; }
+    } finally { if (current === request) loading = false; }
   }
 
   async function end(stream) {
@@ -45,9 +53,13 @@
   onMount(() => {
     fetch('/auth/me').then(r => r.ok ? r.json() : null)
       .then(data => { user = data?.user; }).catch(() => {});
-    void refresh();
-    const timer = setInterval(refresh, 4000);
-    return () => clearInterval(timer);
+    const stop = pollVisible(refresh, 4000);
+    return () => {
+      disposed = true;
+      ++request;
+      stop();
+      controller?.abort();
+    };
   });
 </script>
 

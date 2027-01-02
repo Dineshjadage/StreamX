@@ -20,6 +20,9 @@
     if (response.status === 401) plan = null;
     else if (response.ok) plan = await response.json();
     else throw Error('Unable to load your subscription.');
+    if (plan && !plan.videos.length && page > 1) {
+      return refresh(Math.max(1, Math.min(page - 1, Math.ceil(plan.total / plan.pageSize))));
+    }
     if (!plan?.active || !plan.videos.some(video => video.id === selected?.id)) selected = null;
   }
 
@@ -32,11 +35,21 @@
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
         });
         if (!response.ok) {
-          if (response.status === 401) await refresh();
+          if (response.status === 401) plan = selected = null;
           const result = await response.json().catch(() => ({}));
           throw Error(result.error || 'Request failed. Please try again.');
         }
         if (path === 'login' || path === 'logout') accountChanged();
+        if (path === 'logout') {
+          plan = selected = null;
+          email = displayName = '';
+          return;
+        }
+        if (path === 'premium/cancel') {
+          selected = null;
+          plan.active = false;
+          plan.expiresAt = null;
+        }
         if (path === 'register') {
           registering = false;
           message = 'Account created. Sign in to continue.';

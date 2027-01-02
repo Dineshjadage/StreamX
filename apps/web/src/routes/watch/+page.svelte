@@ -1,6 +1,7 @@
 <script>
   import { accountChanged } from '#lib/account.js';
   import { uploadStatus } from '#lib/uploadStatus.js';
+  import { pollVisible } from '#lib/poll.js';
   import Pager from '#lib/Pager.svelte';
   import { onMount } from 'svelte';
   import '../home.css';
@@ -41,10 +42,9 @@
   }
   onMount(() => {
     void load();
-    const timer = setInterval(() => {
-      if (status === 'ready' && !fetching && !busy && videos.some(v => ['QUEUED','PROCESSING'].includes(v.source?.state))) void load();
+    return pollVisible(() => {
+      if (status === 'ready' && !fetching && !busy && videos.some(v => ['QUEUED','PROCESSING'].includes(v.source?.state))) return load();
     }, 5000);
-    return () => clearInterval(timer);
   });
   async function upload(event) {
     event.preventDefault();
@@ -57,6 +57,10 @@
         method: 'POST', headers: { 'Content-Type': 'video/mp4' }, body: files[0]
       });
       if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          await load(1);
+          return;
+        }
         message = (await response.json()).error || 'Upload failed.';
         return;
       }
@@ -76,6 +80,9 @@
       fetching = false;
       accountChanged();
       videos = [];
+      title = category = '';
+      premium = false;
+      files = undefined;
       email = '';
       message = '';
       status = 'login';

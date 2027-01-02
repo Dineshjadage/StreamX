@@ -17,7 +17,7 @@ const sessionLifetime = 7 * 24 * 60 * 60 * 1000;
 function emailAddress(value: unknown) {
   if (typeof value !== "string") return;
   const email = value.trim().toLowerCase();
-  if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return email;
+  if (email.length <= 254 && !email.includes("\0") && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return email;
 }
 
 function tokenHash(token: string) {
@@ -41,10 +41,6 @@ export function authRouter(db: PrismaClient, live: ReturnType<typeof liveService
     return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? tokenHash(token) : undefined;
   }
 
-  router.use((req, res, next) => {
-    res.set("Cache-Control", "no-store");
-    next();
-  });
   const creator = requireRole("UPLOADER", "ADMIN");
   mountVideoRoutes(router, db, creator);
   live.mountIngest(router, creator);
@@ -62,7 +58,7 @@ export function authRouter(db: PrismaClient, live: ReturnType<typeof liveService
   router.post("/register", limit, async (req, res) => {
     const { displayName, password } = req.body ?? {};
     const email = emailAddress(req.body?.email);
-    if (!email || typeof displayName !== "string" || !displayName.trim() || displayName.trim().length > 100 ||
+    if (!email || typeof displayName !== "string" || !displayName.trim() || displayName.includes("\0") || displayName.trim().length > 100 ||
         typeof password !== "string" || password.length < 12 || password.length > 128) {
       res.status(400).json({ error: "Supply an email, a display name (1–100 characters), and a password (12–128 characters)." });
       return;
@@ -111,14 +107,16 @@ export function authRouter(db: PrismaClient, live: ReturnType<typeof liveService
   async function loadSession(req: Request, res: express.Response) {
     const hash = readToken(req);
     if (!hash) return;
-    const session = await db.session.findFirst({
-      where: { tokenHash: hash, expiresAt: { gt: new Date() } }, select: { user: { select: publicUser } }
+    // Filter on the current session in the user query. Never cache account roles.
+    const user = await db.user.findFirst({
+      where: { sessions: { some: { tokenHash: hash, expiresAt: { gt: new Date() } } } },
+      select: publicUser
     });
-    if (session) {
+    if (user) {
       res.locals.session = hash;
-      res.locals.user = session.user;
+      res.locals.user = user;
     }
-    return session?.user;
+    return user;
   }
 
   function requireRole(...roles: Role[]): express.RequestHandler {

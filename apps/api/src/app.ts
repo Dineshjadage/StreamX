@@ -1,3 +1,4 @@
+import { responseHeaders, writePolicy } from "./httpPolicy.js";
 import { liveService } from "./live.js";
 import express from "express";
 
@@ -7,6 +8,7 @@ import { authRouter } from "./auth.js";
 export function createApp(checkDatabase: () => Promise<void>, db?: PrismaClient) {
   const app = express();
   app.disable("x-powered-by");
+  app.use(responseHeaders);
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
@@ -24,7 +26,7 @@ export function createApp(checkDatabase: () => Promise<void>, db?: PrismaClient)
   if (db) {
     const live = liveService(db);
     app.locals.shutdownLive = live.shutdown;
-    app.use("/auth", authRouter(db, live));
+    app.use("/auth", writePolicy(), authRouter(db, live));
   }
   return app;
 }

@@ -24,6 +24,8 @@ test("authentication against PostgreSQL", { skip: !url && "Set TEST_DATABASE_URL
   let cookie, firstCookie, user;
 
   await t.test("rejects weak passwords and form-encoded submissions", async () => {
+    assert.equal((await post("/register", { ...credentials, displayName: "Sam\0" })).status, 400);
+    assert.equal((await post("/register", { ...credentials, email: "sam\0@example.test", displayName: "Sam" })).status, 400);
     assert.equal((await post("/register", { ...credentials, password: "short", displayName: "Sam" })).status, 400);
     assert.equal((await fetch(base + "/login", { method: "POST", body: new URLSearchParams(credentials) })).status, 415);
   });

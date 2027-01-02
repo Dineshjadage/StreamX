@@ -75,6 +75,9 @@
       for (const [name, handler] of Object.entries(events)) player.removeEventListener(name, handler);
       pause();
       engine?.destroy();
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
     };
   });
 </script>

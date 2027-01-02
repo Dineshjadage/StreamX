@@ -8,9 +8,10 @@ const visible = { approved: true, premium: false, source: { state: "READY" } } a
 export function catalog(db: PrismaClient): RequestHandler {
   return async (req, res) => {
     const paging = pagination(req.query.page);
-    const { q = "", category = "", saved = "false" } = req.query;
+    const { q = "", category = "", saved = "false", categories = "true" } = req.query;
     if (!paging || typeof q !== "string" || q.length > 200 || q.includes("\0") ||
         typeof category !== "string" || category.length > 40 || category.includes("\0") ||
+        (categories !== "true" && categories !== "false") ||
         (saved !== "true" && saved !== "false")) return void res.sendStatus(400);
 
     const user = res.locals.user;
@@ -25,23 +26,31 @@ export function catalog(db: PrismaClient): RequestHandler {
       ...(q.trim() && { OR: [{ title: match }, { category: match }, { creator: { displayName: match } }] })
     };
     const { page, take, skip } = paging;
-    const [videos, total, groups, savedCount] = await Promise.all([
+    const filtered = Boolean(q.trim() || category);
+    const savedOnly = saved === "true";
+    const includeCategories = categories === "true";
+    // Unfiltered totals are already available from the facets or the saved count.
+    const needCount = filtered || (!includeCategories && !savedOnly);
+    const [videos, count, groups, savedCount] = await Promise.all([
       db.video.findMany({
         where, take, skip, orderBy: [...newestFirst],
         select: {
           id: true, title: true, category: true, creator: { select: { displayName: true } },
-          savedBy: user ? { where: { userId: user.id }, select: { videoId: true } } : false
+          savedBy: user && !savedOnly ? { where: { userId: user.id }, select: { videoId: true } } : false
         }
       }),
-      db.video.count({ where }),
-      db.video.groupBy({ by: ["category"], where: visible, orderBy: { category: "asc" } }),
+      needCount ? db.video.count({ where }) : undefined,
+      includeCategories ? db.video.groupBy({
+        by: ["category"], where: visible, orderBy: { category: "asc" }, _count: true
+      }) : undefined,
       user ? db.video.count({ where: { ...visible, savedBy } }) : 0
     ]);
+    const total = count ?? (savedOnly ? savedCount : groups?.reduce((sum, group) => sum + group._count, 0) ?? 0);
     res.json({
       page, pageSize, total, savedCount, role: user?.role ?? null,
-      categories: groups.map(group => group.category),
+      categories: groups?.map(group => group.category),
       videos: videos.map(({ creator, savedBy, ...video }) => ({
-        ...video, creator: creator.displayName, saved: Boolean(savedBy?.length)
+        ...video, creator: creator.displayName, saved: savedOnly || Boolean(savedBy?.length)
       }))
     });
   };

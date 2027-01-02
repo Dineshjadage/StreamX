@@ -28,7 +28,7 @@
   let timer;
   let controller;
 
-  async function refresh(number = 1) {
+  async function refresh(number = 1, includeCategories = true) {
     clearTimeout(timer);
     controller?.abort();
     controller = new AbortController();
@@ -37,6 +37,7 @@
     failed = false;
     try {
       const params = new URLSearchParams({ page: String(number) });
+      if (!includeCategories || view === 'Saved') params.set('categories', 'false');
       if (view === 'Saved' && role) params.set('saved', 'true');
       if (view === 'Explore') {
         params.set('q', query.trim());
@@ -49,7 +50,7 @@
       const data = await response.json();
       if (signal.aborted) return;
       role = data.role;
-      categories = data.categories;
+      if (data.categories) categories = data.categories;
       pageSize = data.pageSize;
       if (role) guest = [];
       savedCount = role ? data.savedCount : guest.length;
@@ -62,7 +63,10 @@
           ...film, saved: role ? film.saved : guest.some(item => item.id === film.id)
         }));
       }
-      if (!films.length && number > 1) return refresh(number - 1);
+      if (!films.length && number > 1) {
+        const lastPage = Math.max(1, Math.ceil(total / pageSize));
+        return refresh(Math.min(number - 1, lastPage), false);
+      }
       page = number;
     } catch { if (!signal.aborted) failed = true; }
     finally { if (!signal.aborted) busy = false; }
@@ -86,7 +90,7 @@
     controller?.abort();
     clearTimeout(timer);
     busy = true;
-    timer = setTimeout(() => refresh(), 220);
+    timer = setTimeout(() => refresh(1, false), 220);
   }
   function poster(film) {
     return '/auth/catalog/' + film.id + '/hls/poster.jpg';
@@ -129,7 +133,7 @@
         guest = saved ? [...guest, film] : guest.filter(item => item.id !== film.id);
       }
       film.saved = saved;
-      await refresh(page);
+      await refresh(page, false);
     } catch { message = 'Could not update your saved films. Please try again.'; }
     finally { saving = false; }
   }
@@ -216,7 +220,7 @@
     {/if}
   {/if}
   {#if !busy && !failed}
-    <Pager {page} {pageSize} {total} change={number => { void refresh(number); window.scrollTo(0, 0); }} />
+    <Pager {page} {pageSize} {total} change={number => { void refresh(number, false); window.scrollTo(0, 0); }} />
   {/if}
 </main>
 <footer>StreamX <span>Public library</span></footer>

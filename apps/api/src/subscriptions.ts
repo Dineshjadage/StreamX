@@ -11,16 +11,18 @@ export function subscriptions(db: PrismaClient) {
     const paging = pagination(req.query.page);
     if (!paging) return void res.sendStatus(400);
     const { page, take, skip } = paging;
-    const subscription = await db.subscription.findUnique({ where: { userId: res.locals.user.id } });
+    const where = { approved: true, premium: true, source: { state: "READY" } } as const;
+    const [subscription, total, videos] = await Promise.all([
+      db.subscription.findUnique({ where: { userId: res.locals.user.id } }),
+      db.video.count({ where }),
+      db.video.findMany({
+        where, take, skip,
+        select: { id: true, title: true, creator: { select: { displayName: true } } },
+        orderBy: [...newestFirst]
+      })
+    ]);
     const active = subscription && (!subscription.sandbox || sandbox) &&
       !subscription.cancelledAt && subscription.expiresAt > new Date();
-    const where = { approved: true, premium: true, source: { state: "READY" } } as const;
-    const total = await db.video.count({ where });
-    const videos = await db.video.findMany({
-      where, take, skip,
-      select: { id: true, title: true, creator: { select: { displayName: true } } },
-      orderBy: [...newestFirst]
-    });
     res.json({ page, pageSize, total, active: Boolean(active), expiresAt: active ? subscription.expiresAt : null, sandbox: sandbox && (subscription?.sandbox ?? true), videos });
   });
 
